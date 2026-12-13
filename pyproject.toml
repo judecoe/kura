@@ -5,6 +5,7 @@ description = "An LLM gateway with a semantic cache, and a tool for choosing a s
 authors = [{ name = "Jude Gilligan" }]
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "httpx>=0.29.0",
     "pydantic>=2.14.4",
 ]
 
