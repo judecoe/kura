@@ -1,0 +1,41 @@
+{
+  "benchmark": "embedding",
+  "started_utc": "20261213T043519Z",
+  "seed": 20261212,
+  "queries_per_level": 400,
+  "warmup_calls": 50,
+  "texts": "distinct QQP questions, seeded sample (pinned GLUE zip)",
+  "models": {
+    "bge-small-en-v1.5": "BAAI/bge-small-en-v1.5",
+    "all-MiniLM-L6-v2": "sentence-transformers/all-MiniLM-L6-v2"
+  },
+  "device": "cpu (no MPS/GPU, to match a Linux container)",
+  "query_instruction": "none (query-to-query similarity is symmetric)",
+  "threads": {
+    "torch_intra_op": 6,
+    "onnxruntime": "library default"
+  },
+  "install_size_mb": {
+    "torch_stack": 632.5,
+    "onnx_stack": 93.7
+  },
+  "git": {
+    "commit": "e54f9b95c3bdbf8f79acfff03cf8509d3fae4339",
+    "dirty": false
+  },
+  "machine": {
+    "platform": "macOS-14.6.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 8,
+    "python": "3.13.2"
+  },
+  "packages": {
+    "torch": "2.15.0",
+    "sentence-transformers": "6.3.0",
+    "transformers": "5.24.1",
+    "onnxruntime": "1.32.0",
+    "fastembed": "0.9.1",
+    "numpy": "2.5.5"
+  },
+  "onnxruntime_version": "1.32.0"
+}

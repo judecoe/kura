@@ -1,0 +1,404 @@
+{
+  "latency": [
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "torch",
+      "workers": 1,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 37.77,
+      "latency_ms": {
+        "p50": 16.716,
+        "p95": 18.295,
+        "p99": 19.178,
+        "mean": 16.744,
+        "n": 400
+      },
+      "throughput_per_s": 59.6
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "torch",
+      "workers": 1,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 37.77,
+      "latency_ms": {
+        "p50": 67.329,
+        "p95": 71.118,
+        "p99": 72.157,
+        "mean": 67.227,
+        "n": 400
+      },
+      "throughput_per_s": 59.3
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "torch",
+      "workers": 1,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 37.77,
+      "latency_ms": {
+        "p50": 270.528,
+        "p95": 276.999,
+        "p99": 278.836,
+        "mean": 265.908,
+        "n": 400
+      },
+      "throughput_per_s": 59.0
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "torch",
+      "workers": 4,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 37.77,
+      "latency_ms": {
+        "p50": 18.72,
+        "p95": 21.031,
+        "p99": 22.711,
+        "mean": 18.94,
+        "n": 400
+      },
+      "throughput_per_s": 52.8
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "torch",
+      "workers": 4,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 37.77,
+      "latency_ms": {
+        "p50": 34.316,
+        "p95": 43.025,
+        "p99": 48.725,
+        "mean": 34.973,
+        "n": 400
+      },
+      "throughput_per_s": 114.1
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "torch",
+      "workers": 4,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 37.77,
+      "latency_ms": {
+        "p50": 142.735,
+        "p95": 165.778,
+        "p99": 170.604,
+        "mean": 142.646,
+        "n": 400
+      },
+      "throughput_per_s": 110.5
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "onnx",
+      "workers": 1,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 4.25,
+      "latency_ms": {
+        "p50": 5.041,
+        "p95": 8.62,
+        "p99": 11.375,
+        "mean": 5.532,
+        "n": 400
+      },
+      "throughput_per_s": 180.7
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "onnx",
+      "workers": 1,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 4.25,
+      "latency_ms": {
+        "p50": 21.173,
+        "p95": 28.598,
+        "p99": 34.086,
+        "mean": 21.827,
+        "n": 400
+      },
+      "throughput_per_s": 182.5
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "onnx",
+      "workers": 1,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 4.25,
+      "latency_ms": {
+        "p50": 84.223,
+        "p95": 95.919,
+        "p99": 98.529,
+        "mean": 84.096,
+        "n": 400
+      },
+      "throughput_per_s": 186.4
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "onnx",
+      "workers": 4,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 4.25,
+      "latency_ms": {
+        "p50": 5.109,
+        "p95": 8.563,
+        "p99": 11.233,
+        "mean": 5.521,
+        "n": 400
+      },
+      "throughput_per_s": 181.1
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "onnx",
+      "workers": 4,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 4.25,
+      "latency_ms": {
+        "p50": 9.287,
+        "p95": 15.232,
+        "p99": 18.664,
+        "mean": 9.891,
+        "n": 400
+      },
+      "throughput_per_s": 403.1
+    },
+    {
+      "model": "bge-small-en-v1.5",
+      "runtime": "onnx",
+      "workers": 4,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 4.25,
+      "latency_ms": {
+        "p50": 37.784,
+        "p95": 45.098,
+        "p99": 48.133,
+        "mean": 37.899,
+        "n": 400
+      },
+      "throughput_per_s": 414.4
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "torch",
+      "workers": 1,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 3.91,
+      "latency_ms": {
+        "p50": 13.505,
+        "p95": 17.77,
+        "p99": 22.584,
+        "mean": 13.761,
+        "n": 400
+      },
+      "throughput_per_s": 72.7
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "torch",
+      "workers": 1,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 3.91,
+      "latency_ms": {
+        "p50": 42.365,
+        "p95": 64.731,
+        "p99": 80.906,
+        "mean": 45.315,
+        "n": 400
+      },
+      "throughput_per_s": 88.0
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "torch",
+      "workers": 1,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 3.91,
+      "latency_ms": {
+        "p50": 159.868,
+        "p95": 166.457,
+        "p99": 168.657,
+        "mean": 156.804,
+        "n": 400
+      },
+      "throughput_per_s": 100.1
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "torch",
+      "workers": 4,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 3.91,
+      "latency_ms": {
+        "p50": 10.771,
+        "p95": 12.556,
+        "p99": 13.245,
+        "mean": 10.797,
+        "n": 400
+      },
+      "throughput_per_s": 92.6
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "torch",
+      "workers": 4,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 3.91,
+      "latency_ms": {
+        "p50": 18.995,
+        "p95": 23.226,
+        "p99": 24.686,
+        "mean": 19.204,
+        "n": 400
+      },
+      "throughput_per_s": 207.8
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "torch",
+      "workers": 4,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 3.91,
+      "latency_ms": {
+        "p50": 75.668,
+        "p95": 85.119,
+        "p99": 89.187,
+        "mean": 75.624,
+        "n": 400
+      },
+      "throughput_per_s": 208.4
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "onnx",
+      "workers": 1,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 3.14,
+      "latency_ms": {
+        "p50": 2.754,
+        "p95": 5.084,
+        "p99": 6.758,
+        "mean": 3.054,
+        "n": 400
+      },
+      "throughput_per_s": 327.3
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "onnx",
+      "workers": 1,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 3.14,
+      "latency_ms": {
+        "p50": 11.254,
+        "p95": 16.639,
+        "p99": 19.003,
+        "mean": 11.401,
+        "n": 400
+      },
+      "throughput_per_s": 349.2
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "onnx",
+      "workers": 1,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 3.14,
+      "latency_ms": {
+        "p50": 44.095,
+        "p95": 50.355,
+        "p99": 52.162,
+        "mean": 43.755,
+        "n": 400
+      },
+      "throughput_per_s": 358.4
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "onnx",
+      "workers": 4,
+      "concurrency": 1,
+      "dim": 384,
+      "load_s": 3.14,
+      "latency_ms": {
+        "p50": 2.703,
+        "p95": 5.122,
+        "p99": 7.457,
+        "mean": 3.057,
+        "n": 400
+      },
+      "throughput_per_s": 327.0
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "onnx",
+      "workers": 4,
+      "concurrency": 4,
+      "dim": 384,
+      "load_s": 3.14,
+      "latency_ms": {
+        "p50": 5.194,
+        "p95": 9.168,
+        "p99": 10.491,
+        "mean": 5.538,
+        "n": 400
+      },
+      "throughput_per_s": 721.6
+    },
+    {
+      "model": "all-MiniLM-L6-v2",
+      "runtime": "onnx",
+      "workers": 4,
+      "concurrency": 16,
+      "dim": 384,
+      "load_s": 3.14,
+      "latency_ms": {
+        "p50": 20.165,
+        "p95": 25.253,
+        "p99": 28.298,
+        "mean": 20.228,
+        "n": 400
+      },
+      "throughput_per_s": 776.9
+    }
+  ],
+  "runtime_agreement": {
+    "bge-small-en-v1.5": {
+      "texts": 300,
+      "torch_vs_onnx_vector_cosine_min": 0.999999,
+      "torch_vs_onnx_vector_cosine_mean": 0.999999,
+      "pair_similarity_abs_diff_max": 0.000762,
+      "pair_similarity_abs_diff_mean": 0.000148
+    },
+    "all-MiniLM-L6-v2": {
+      "texts": 300,
+      "torch_vs_onnx_vector_cosine_min": 1.0,
+      "torch_vs_onnx_vector_cosine_mean": 1.0,
+      "pair_similarity_abs_diff_max": 0.0,
+      "pair_similarity_abs_diff_mean": 0.0
+    }
+  }
+}
