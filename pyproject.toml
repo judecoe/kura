@@ -13,6 +13,7 @@ kura = "kura.cli:main"
 
 [dependency-groups]
 dev = [
+    "anyio>=4.16.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
