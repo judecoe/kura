@@ -57,11 +57,19 @@ class RequestLog:
     error: str | None = None
     cache_errors: list[str] = field(default_factory=list)
     stages_ms: dict[str, float] = field(default_factory=dict)
+    # Set by RequestLogMiddleware: from the request entering the app to the last
+    # response byte handed to the server, so body parsing, validation and
+    # response serialization all count as gateway time.
     total_ms: float | None = None
     overhead_ms: float | None = None  # total minus time inside the backend call
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     billed: bool = False  # True only if the backend was called for this request
+
+    def finish(self, total_ms: float) -> None:
+        """Record the end-to-end in-app time and derive overhead from it."""
+        self.total_ms = round(total_ms, 3)
+        self.overhead_ms = round(total_ms - self.stages_ms.get("backend", 0.0), 3)
 
     def emit(self) -> None:
         level = logging.WARNING if self.status >= 500 else logging.INFO
@@ -110,15 +118,14 @@ class Gateway:
 
     async def handle(self, request: ChatCompletionRequest, log: RequestLog) -> GatewayResult:
         """Serve one request. Raises BackendError if the backend had to be called
-        and failed. The caller emits `log` (it also covers HTTP-level failures)."""
+        and failed. The caller times the whole request and emits `log`."""
         start = time.perf_counter()
         log.model = request.model
         log.backend = self._backend.name
         try:
             return await self._handle(request, log)
         finally:
-            log.total_ms = _ms_since(start)
-            log.overhead_ms = round(log.total_ms - log.stages_ms.get("backend", 0.0), 3)
+            log.stages_ms["pipeline"] = _ms_since(start)
 
     async def _handle(self, request: ChatCompletionRequest, log: RequestLog) -> GatewayResult:
         t = time.perf_counter()

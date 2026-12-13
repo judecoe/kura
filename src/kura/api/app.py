@@ -5,7 +5,6 @@ Run: uv run uvicorn kura.api.app:create_app --factory
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -13,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from kura.api.middleware import RequestLogMiddleware, request_log
 from kura.api.pipeline import Gateway, Outcome, RequestLog
 from kura.backends.base import Backend, BackendError, BackendTimeoutError
 from kura.backends.fake import FakeBackend
@@ -23,6 +23,7 @@ from kura.config import Settings
 from kura.obs import configure_logging
 from kura.schemas import ChatCompletionRequest, ErrorDetail, ErrorResponse
 
+CHAT_PATH = "/v1/chat/completions"
 CACHE_HEADER = "x-kura-cache"
 SIMILARITY_HEADER = "x-kura-similarity"
 REQUEST_ID_HEADER = "x-kura-request-id"
@@ -76,13 +77,12 @@ def create_app(
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/v1/chat/completions")
+    app.add_middleware(RequestLogMiddleware, path=CHAT_PATH)
+
+    @app.post(CHAT_PATH)
     async def chat_completions(http_request: Request) -> JSONResponse:
-        log = RequestLog(request_id=uuid.uuid4().hex)
-        try:
-            return await _serve(gateway, await http_request.body(), log)
-        finally:
-            log.emit()
+        log = request_log(http_request.scope)
+        return await _serve(gateway, await http_request.body(), log)
 
     return app
 

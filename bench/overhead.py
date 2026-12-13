@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gzip
 import json
 import os
 import platform
 import random
+import shutil
 import socket
 import subprocess
 import sys
@@ -228,12 +230,26 @@ async def run(args: argparse.Namespace) -> Path:
         "packages": {
             p: version(p) for p in ("fastapi", "starlette", "uvicorn", "httpx", "pydantic")
         },
-        "notes": "Client, gateway and upstream share one machine. overhead_ms excludes "
-        "the request log write, which happens after timing ends; the client-side "
-        "percentile difference includes it.",
+        "notes": "Client, gateway and upstream share one machine. overhead_ms is timed "
+        "in-app by RequestLogMiddleware (request entry to last response byte handed to "
+        "the server) minus backend time; it excludes uvicorn HTTP parsing, socket I/O "
+        "and the log write itself. client_percentile_difference_ms includes them.",
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    compress_raw(out)
     return out
+
+
+def compress_raw(out: Path) -> None:
+    """Keep raw files complete but gzipped; drop the upstream log if empty."""
+    for name in ("raw.jsonl", "gateway.log"):
+        path = out / name
+        with path.open("rb") as src, gzip.open(path.with_name(name + ".gz"), "wb", 9) as dst:
+            shutil.copyfileobj(src, dst)
+        path.unlink()
+    upstream = out / "upstream.log"
+    if upstream.stat().st_size == 0:
+        upstream.unlink()
 
 
 def main(argv: list[str] | None = None) -> int:
