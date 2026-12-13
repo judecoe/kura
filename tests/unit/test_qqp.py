@@ -10,6 +10,7 @@ from kura.datasets.qqp import (
     component_sizes,
     parse_lines,
     read_labeled_pairs,
+    sample_questions,
     summarize,
     verify_checksum,
 )
@@ -134,3 +135,16 @@ def test_summarize_detects_negation_mismatch_and_label_conflicts() -> None:
 def test_summarize_rejects_empty() -> None:
     with pytest.raises(ValueError, match="at least one"):
         summarize([])
+
+
+def test_sample_questions_is_reproducible_and_distinct() -> None:
+    pairs = list(parse_lines([HEADER, *ROWS]))
+    a = sample_questions(pairs, 4, seed=1)
+    assert a == sample_questions(list(reversed(pairs)), 4, seed=1)
+    assert len(set(a)) == 4
+
+
+def test_sample_questions_rejects_oversized_request() -> None:
+    pairs = list(parse_lines([HEADER, *ROWS]))
+    with pytest.raises(ValueError, match="distinct"):
+        sample_questions(pairs, 100, seed=1)

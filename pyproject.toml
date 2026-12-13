@@ -19,8 +19,13 @@ kura = "kura.cli:main"
 dev = [
     "anyio>=4.16.0",
     "mypy>=2.4.1",
+    "numpy>=2.5.5",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+]
+embed-bench = [
+    "fastembed>=0.9.1",
+    "sentence-transformers>=6.3.0",
 ]
 
 [build-system]
@@ -70,3 +75,9 @@ filterwarnings = ["error"]
 init_forbid_extra = true
 init_typed = true
 warn_required_dynamic_aliases = true
+
+# The embedding runtimes live in the optional `embed-bench` group until one is
+# chosen; `make check` must pass without them installed.
+[[tool.mypy.overrides]]
+module = ["fastembed.*", "sentence_transformers.*", "onnxruntime.*", "torch.*"]
+ignore_missing_imports = true

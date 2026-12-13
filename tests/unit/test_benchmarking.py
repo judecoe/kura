@@ -1,4 +1,6 @@
-from kura.benchmarking import Sample, summarize
+import pytest
+
+from kura.benchmarking import Sample, latency_summary, summarize
 
 
 def _direct(c: int, ms: float, status: int = 200) -> Sample:
@@ -42,3 +44,13 @@ def test_rows_are_sorted_by_concurrency_and_handle_missing_arms() -> None:
     assert rows[0]["overhead_ms"] is None
     assert rows[0]["client_percentile_difference_ms"] is None
     assert rows[1]["direct"]["latency_ms"] is None
+
+
+def test_latency_summary() -> None:
+    summary = latency_summary([float(v) for v in range(1, 101)])
+    assert summary == {"p50": 50.0, "p95": 95.0, "p99": 99.0, "mean": 50.5, "n": 100}
+
+
+def test_latency_summary_rejects_empty() -> None:
+    with pytest.raises(ValueError, match="no latencies"):
+        latency_summary([])

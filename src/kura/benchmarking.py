@@ -33,6 +33,14 @@ class Sample:
     outcome: str | None = None  # gateway arm only, x-kura-cache header
 
 
+def latency_summary(values_ms: Sequence[float]) -> dict[str, float]:
+    """p50/p95/p99, mean and count for a list of latencies. Raises on empty input."""
+    if not values_ms:
+        raise ValueError("no latencies to summarize")
+    pcts = {f"p{p}": round(percentile(values_ms, p), 3) for p in PERCENTILES}
+    return {**pcts, "mean": round(sum(values_ms) / len(values_ms), 3), "n": len(values_ms)}
+
+
 def _percentiles(values: Sequence[float]) -> dict[str, float] | None:
     if not values:
         return None

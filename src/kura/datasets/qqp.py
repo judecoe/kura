@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import random
 import re
 import zipfile
 from collections import Counter
@@ -221,3 +222,15 @@ def summarize(pairs: Sequence[QQPPair]) -> dict[str, Any]:
             sum(p.is_duplicate for p in negation_mismatch), len(negation_mismatch)
         ),
     }
+
+
+def sample_questions(pairs: Sequence[QQPPair], n: int, seed: int) -> list[str]:
+    """n distinct question texts, sampled reproducibly.
+
+    Texts are deduplicated and sorted before sampling, so the result depends
+    only on the data, n and seed, not on file order.
+    """
+    texts = sorted({q for p in pairs for q in (p.question1, p.question2)})
+    if n > len(texts):
+        raise ValueError(f"asked for {n} questions, only {len(texts)} distinct")
+    return random.Random(seed).sample(texts, n)
