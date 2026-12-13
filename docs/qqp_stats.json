@@ -1,0 +1,38 @@
+{
+  "pairs": 404276,
+  "duplicates": 149263,
+  "duplicate_rate": 0.36921063827682077,
+  "distinct_qids": 537916,
+  "qids_with_multiple_texts": 0,
+  "distinct_question_texts": 537346,
+  "pairs_with_empty_question": 0,
+  "identical_text_pairs": 0,
+  "identical_text_duplicate_rate": null,
+  "identical_ignoring_case_pairs": 20,
+  "repeated_qid_pairs": 0,
+  "qid_pairs_with_conflicting_labels": 0,
+  "question_chars": {
+    "p5": 26,
+    "p50": 51,
+    "p95": 125,
+    "p99": 157,
+    "max": 1175
+  },
+  "question_words": {
+    "p5": 5,
+    "p50": 10,
+    "p95": 23,
+    "p99": 31,
+    "max": 237
+  },
+  "questions_in_more_than_one_pair": 111774,
+  "max_pairs_per_question": 157,
+  "components": 200800,
+  "largest_component_pairs": 15337,
+  "share_of_pairs_in_largest_component": 0.03793695396214467,
+  "share_of_pairs_in_singleton_components": 0.3871637198349642,
+  "number_mismatch_pairs": 15765,
+  "number_mismatch_duplicate_rate": 0.2270218839200761,
+  "negation_mismatch_pairs": 33486,
+  "negation_mismatch_duplicate_rate": 0.18485337155826315
+}
