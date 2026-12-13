@@ -8,7 +8,16 @@ Python, FastAPI, Redis (exact-match cache), FAISS (semantic index, flat inner-pr
 
 ## Commands
 
-Not set yet. Fill this in once tooling is chosen in week 1 (install, run, test, lint, type check, benchmarks).
+Tooling: uv (deps, Python 3.13), ruff (lint + format), mypy --strict, pytest.
+
+- Install: `make install` (`uv sync`)
+- Full check (run before every commit): `make check` (lint + type check + tests)
+- Test: `make test` (`uv run pytest`); one file: `uv run pytest tests/unit/test_boundary.py`
+- Lint: `make lint`; auto-fix and format: `make format`
+- Type check: `make typecheck` (`uv run mypy`)
+- Run the gateway: `uv run uvicorn kura.api.app:create_app --factory` (see `src/kura/config.py` for `KURA_*` env vars)
+- Inspect QQP: `uv run python scripts/inspect_qqp.py`
+- Baseline overhead benchmark: `uv run python bench/overhead.py` (raw results go to `bench/results/`)
 
 ## Hard rules
 
