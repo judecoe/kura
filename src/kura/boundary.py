@@ -19,6 +19,9 @@ from kura.schemas import ChatCompletionRequest, ChatMessage
 class BypassReason(StrEnum):
     """Why a request skipped the cache. Logged with every bypass."""
 
+    # Set by the pipeline, not classify():
+    CACHE_DISABLED = "cache_disabled"  # cache_mode=none (the no-cache baseline)
+    UNPINNED_MODEL = "unpinned_model"  # no pinned identity in config
     UNRECOGNIZED_FIELD = "unrecognized_field"
     STREAMING = "streaming"  # streaming with caching is v1.5
     TEMPERATURE_NOT_ZERO = "temperature_not_zero"  # includes omitted: OpenAI's default is 1
