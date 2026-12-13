@@ -143,11 +143,14 @@ def git_state() -> dict[str, Any]:
             ["git", *args], capture_output=True, text=True, check=False
         ).stdout.strip()
 
-    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain"))}
+    # bench/results is excluded so a run's own output doesn't mark the tree dirty.
+    status = git("status", "--porcelain", "--", ".", ":(exclude)bench/results")
+    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(status)}
 
 
 async def run(args: argparse.Namespace) -> Path:
     rng = random.Random(SEED)
+    git = git_state()  # before writing anything
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     out = Path(args.out_dir) / f"overhead-{stamp}"
     out.mkdir(parents=True)
@@ -220,7 +223,7 @@ async def run(args: argparse.Namespace) -> Path:
         "warmup_requests_per_arm": WARMUP_REQUESTS,
         "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
         "gateway": {"cache_mode": "exact (in-memory)", "workers": 1, **gateway_env},
-        "git": git_state(),
+        "git": git,
         "machine": {
             "platform": platform.platform(),
             "machine": platform.machine(),
