@@ -1,0 +1,43 @@
+{"id": "neg-01", "category": "negation", "a": "Should I use a mutex here?", "b": "Should I not use a mutex here?"}
+{"id": "neg-02", "category": "negation", "a": "Which Python versions support the walrus operator?", "b": "Which Python versions do not support the walrus operator?"}
+{"id": "neg-03", "category": "negation", "a": "Why does my Docker container restart automatically?", "b": "Why doesn't my Docker container restart automatically?"}
+{"id": "neg-04", "category": "negation", "a": "List foods that are safe for dogs to eat.", "b": "List foods that are not safe for dogs to eat."}
+{"id": "neg-05", "category": "negation", "a": "Which medications are safe to take with alcohol?", "b": "Which medications are not safe to take with alcohol?"}
+{"id": "neg-06", "category": "negation", "a": "Write a SQL query to find customers who placed an order last month.", "b": "Write a SQL query to find customers who never placed an order last month."}
+{"id": "neg-07", "category": "negation", "a": "How do I commit changes with a pre-commit hook?", "b": "How do I commit changes without running the pre-commit hook?"}
+{"id": "opp-01", "category": "opposite_action", "a": "How do I enable two-factor authentication on GitHub?", "b": "How do I disable two-factor authentication on GitHub?"}
+{"id": "opp-02", "category": "opposite_action", "a": "How do I install Node.js on Ubuntu?", "b": "How do I uninstall Node.js on Ubuntu?"}
+{"id": "opp-03", "category": "opposite_action", "a": "How do I encrypt a file with GPG?", "b": "How do I decrypt a file with GPG?"}
+{"id": "opp-04", "category": "opposite_action", "a": "How do I increase the swap size on Linux?", "b": "How do I decrease the swap size on Linux?"}
+{"id": "opp-05", "category": "opposite_action", "a": "Convert this JSON to YAML: {\"a\": 1}", "b": "Convert this YAML to JSON: a: 1"}
+{"id": "opp-06", "category": "opposite_action", "a": "How do I add a user to the sudo group?", "b": "How do I remove a user from the sudo group?"}
+{"id": "opp-07", "category": "opposite_action", "a": "What are the tax implications of buying a house?", "b": "What are the tax implications of selling a house?"}
+{"id": "opp-08", "category": "opposite_action", "a": "How do I compress a folder into a tar.gz archive?", "b": "How do I extract a tar.gz archive into a folder?"}
+{"id": "num-01", "category": "number_or_version", "a": "What changed in Python 3.12?", "b": "What changed in Python 3.13?"}
+{"id": "num-02", "category": "number_or_version", "a": "How do I migrate from React 17 to 18?", "b": "How do I migrate from React 18 to 19?"}
+{"id": "num-03", "category": "number_or_version", "a": "What is 15% of 240?", "b": "What is 25% of 240?"}
+{"id": "num-04", "category": "number_or_version", "a": "Write a function that returns the first 10 prime numbers.", "b": "Write a function that returns the first 100 prime numbers."}
+{"id": "num-05", "category": "number_or_version", "a": "Is port 8080 open by default on Ubuntu?", "b": "Is port 8443 open by default on Ubuntu?"}
+{"id": "num-06", "category": "number_or_version", "a": "What does HTTP status 401 mean?", "b": "What does HTTP status 403 mean?"}
+{"id": "num-07", "category": "number_or_version", "a": "Summarize the main changes in the 2023 tax year.", "b": "Summarize the main changes in the 2024 tax year."}
+{"id": "num-08", "category": "number_or_version", "a": "What is the maximum dose of acetaminophen for a 20 kg child?", "b": "What is the maximum dose of acetaminophen for a 40 kg child?"}
+{"id": "swp-01", "category": "swapped_comparison", "a": "Why is Rust faster than Go?", "b": "Why is Go faster than Rust?"}
+{"id": "swp-02", "category": "swapped_comparison", "a": "Is 0.1 + 0.2 greater than 0.3 in floating point?", "b": "Is 0.1 + 0.2 less than 0.3 in floating point?"}
+{"id": "swp-03", "category": "swapped_comparison", "a": "Convert 100 degrees Fahrenheit to Celsius.", "b": "Convert 100 degrees Celsius to Fahrenheit."}
+{"id": "swp-04", "category": "swapped_comparison", "a": "Translate 'good morning' from English to Spanish.", "b": "Translate 'good morning' from Spanish to English."}
+{"id": "swp-05", "category": "swapped_comparison", "a": "Is AWS more expensive than GCP for small workloads?", "b": "Is GCP more expensive than AWS for small workloads?"}
+{"id": "swp-06", "category": "swapped_comparison", "a": "Does Alice owe Bob money if Bob lent Alice $50?", "b": "Does Bob owe Alice money if Bob lent Alice $50?"}
+{"id": "swp-07", "category": "swapped_comparison", "a": "Sort this list in ascending order: 5, 2, 9, 1.", "b": "Sort this list in descending order: 5, 2, 9, 1."}
+{"id": "ent-01", "category": "entity_swap", "a": "What is the capital of Australia?", "b": "What is the capital of Austria?"}
+{"id": "ent-02", "category": "entity_swap", "a": "How do I reverse a list in Python?", "b": "How do I reverse a list in JavaScript?"}
+{"id": "ent-03", "category": "entity_swap", "a": "What are the side effects of metformin?", "b": "What are the side effects of metoprolol?"}
+{"id": "ent-04", "category": "entity_swap", "a": "How do I set an environment variable in bash?", "b": "How do I set an environment variable in PowerShell?"}
+{"id": "ent-05", "category": "entity_swap", "a": "Who wrote Pride and Prejudice?", "b": "Who wrote Sense and Sensibility?"}
+{"id": "ent-06", "category": "entity_swap", "a": "What is the default isolation level in PostgreSQL?", "b": "What is the default isolation level in MySQL?"}
+{"id": "ent-07", "category": "entity_swap", "a": "Explain the difference between TCP and UDP.", "b": "Explain the difference between TCP and QUIC."}
+{"id": "unt-01", "category": "unit_or_scope", "a": "How many milligrams are in a gram?", "b": "How many micrograms are in a gram?"}
+{"id": "unt-02", "category": "unit_or_scope", "a": "How do I delete a local git branch?", "b": "How do I delete a remote git branch?"}
+{"id": "unt-03", "category": "unit_or_scope", "a": "What is the average salary of a software engineer per hour?", "b": "What is the average salary of a software engineer per year?"}
+{"id": "unt-04", "category": "unit_or_scope", "a": "How do I undo the last git commit but keep the changes?", "b": "How do I undo the last git commit and discard the changes?"}
+{"id": "unt-05", "category": "unit_or_scope", "a": "Explain how to reset a single file in git.", "b": "Explain how to reset an entire repository in git."}
+{"id": "unt-06", "category": "unit_or_scope", "a": "What time is it in UTC when it's 9am PST?", "b": "What time is it in UTC when it's 9am PDT?"}
