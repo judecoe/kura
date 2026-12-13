@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Data (downloaded; checksums recorded in docs/)
+data/
+models/
+
+# Local environment
+.env
+.claude/settings.local.json
+.DS_Store
