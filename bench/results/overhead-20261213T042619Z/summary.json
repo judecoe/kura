@@ -1,0 +1,113 @@
+[
+  {
+    "concurrency": 1,
+    "direct": {
+      "requests": 500,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 57.223,
+        "p95": 59.554,
+        "p99": 60.857
+      },
+      "throughput_rps": 17.5
+    },
+    "gateway": {
+      "requests": 500,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 60.84,
+        "p95": 63.19,
+        "p99": 64.258
+      },
+      "throughput_rps": 16.5
+    },
+    "overhead_ms": {
+      "p50": 0.171,
+      "p95": 0.233,
+      "p99": 0.294
+    },
+    "overhead_samples": 500,
+    "gateway_outcomes": {
+      "miss": 500
+    },
+    "client_percentile_difference_ms": {
+      "p50": 3.617,
+      "p95": 3.636,
+      "p99": 3.401
+    }
+  },
+  {
+    "concurrency": 4,
+    "direct": {
+      "requests": 1000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 60.037,
+        "p95": 62.625,
+        "p99": 64.533
+      },
+      "throughput_rps": 66.9
+    },
+    "gateway": {
+      "requests": 1000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 61.604,
+        "p95": 65.815,
+        "p99": 67.219
+      },
+      "throughput_rps": 64.9
+    },
+    "overhead_ms": {
+      "p50": 0.099,
+      "p95": 0.143,
+      "p99": 0.177
+    },
+    "overhead_samples": 1000,
+    "gateway_outcomes": {
+      "miss": 1000
+    },
+    "client_percentile_difference_ms": {
+      "p50": 1.567,
+      "p95": 3.19,
+      "p99": 2.686
+    }
+  },
+  {
+    "concurrency": 16,
+    "direct": {
+      "requests": 2000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 53.676,
+        "p95": 62.39,
+        "p99": 69.566
+      },
+      "throughput_rps": 293.4
+    },
+    "gateway": {
+      "requests": 2000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 55.279,
+        "p95": 59.895,
+        "p99": 77.088
+      },
+      "throughput_rps": 285.3
+    },
+    "overhead_ms": {
+      "p50": 0.051,
+      "p95": 0.063,
+      "p99": 0.077
+    },
+    "overhead_samples": 2000,
+    "gateway_outcomes": {
+      "miss": 2000
+    },
+    "client_percentile_difference_ms": {
+      "p50": 1.603,
+      "p95": -2.495,
+      "p99": 7.522
+    }
+  }
+]

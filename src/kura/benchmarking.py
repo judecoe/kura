@@ -1,0 +1,89 @@
+"""Summaries for latency benchmarks.
+
+Overhead definition (fixed before measuring): per request, overhead is the
+gateway's total handling time minus the time spent inside the backend call,
+as logged by the gateway itself. We report percentiles of that per-request
+value. The difference between client-side percentiles through the gateway and
+direct to the backend is reported only as a cross-check: a difference of p95s
+is not the p95 of the differences.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from kura.stats import percentile
+
+Arm = Literal["direct", "gateway"]
+PERCENTILES = (50, 95, 99)
+
+
+@dataclass(frozen=True)
+class Sample:
+    """One measured request."""
+
+    arm: Arm
+    concurrency: int
+    latency_ms: float  # client-observed
+    status: int
+    request_id: str | None = None  # gateway arm only
+    internal_overhead_ms: float | None = None  # gateway arm only, from the gateway log
+    outcome: str | None = None  # gateway arm only, x-kura-cache header
+
+
+def _percentiles(values: Sequence[float]) -> dict[str, float] | None:
+    if not values:
+        return None
+    return {f"p{p}": round(percentile(values, p), 3) for p in PERCENTILES}
+
+
+def summarize(
+    samples: Iterable[Sample], wall_s: dict[tuple[Arm, int], float]
+) -> list[dict[str, Any]]:
+    """One summary row per concurrency level.
+
+    Only successful (2xx) requests enter the latency figures; failures are
+    counted separately so they can't make latency look better by dropping out
+    unnoticed. wall_s holds each (arm, concurrency) run's wall-clock duration,
+    for throughput.
+    """
+    by_level: dict[int, list[Sample]] = {}
+    for s in samples:
+        by_level.setdefault(s.concurrency, []).append(s)
+
+    rows: list[dict[str, Any]] = []
+    for level in sorted(by_level):
+        row: dict[str, Any] = {"concurrency": level}
+        for arm in ("direct", "gateway"):
+            arm_samples = [s for s in by_level[level] if s.arm == arm]
+            ok = [s for s in arm_samples if 200 <= s.status < 300]
+            wall = wall_s.get((arm, level))
+            row[arm] = {
+                "requests": len(arm_samples),
+                "errors": len(arm_samples) - len(ok),
+                "latency_ms": _percentiles([s.latency_ms for s in ok]),
+                "throughput_rps": round(len(arm_samples) / wall, 1) if wall else None,
+            }
+        gateway_ok = [s for s in by_level[level] if s.arm == "gateway" and 200 <= s.status < 300]
+        internal = [
+            s.internal_overhead_ms for s in gateway_ok if s.internal_overhead_ms is not None
+        ]
+        row["overhead_ms"] = _percentiles(internal)
+        row["overhead_samples"] = len(internal)
+        row["gateway_outcomes"] = _count(s.outcome for s in gateway_ok)
+        direct, gateway = row["direct"]["latency_ms"], row["gateway"]["latency_ms"]
+        row["client_percentile_difference_ms"] = (
+            {k: round(gateway[k] - direct[k], 3) for k in gateway} if direct and gateway else None
+        )
+        rows.append(row)
+    return rows
+
+
+def _count(values: Iterable[str | None]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for v in values:
+        key = v if v is not None else "unknown"
+        counts[key] = counts.get(key, 0) + 1
+    return counts

@@ -50,12 +50,13 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]  # assert is how pytest works
+"bench/**" = ["S603", "S607"]  # benchmarks start fixed, known commands (uvicorn, git)
 
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 strict = true
 python_version = "3.13"
-files = ["src", "tests", "scripts"]
+files = ["src", "tests", "scripts", "bench"]
 plugins = ["pydantic.mypy"]
 
 # ---------------------------------------------------------------- pytest

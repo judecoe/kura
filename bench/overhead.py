@@ -1,0 +1,251 @@
+"""Baseline gateway overhead on cache misses.
+
+Starts a fake OpenAI-compatible upstream (fixed delay) and the gateway in front
+of it, both as real uvicorn processes, then sends the same kind of traffic
+(seeded, all-unique prompts, so every gateway request misses) two ways:
+
+  direct:  client -> upstream
+  gateway: client -> gateway -> upstream
+
+at each concurrency level. The primary metric is the per-request overhead the
+gateway logs itself (total minus backend time); see kura.benchmarking.
+
+Usage: uv run python bench/overhead.py [--levels 1 4 16] [--delay-ms 50]
+Output: bench/results/overhead-<UTC timestamp>/{meta,summary}.json, raw.jsonl, gateway.log
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import platform
+import random
+import socket
+import subprocess
+import sys
+import time
+from dataclasses import asdict
+from datetime import UTC, datetime
+from importlib.metadata import version
+from pathlib import Path
+from typing import IO, Any
+
+import httpx
+
+from kura.benchmarking import Arm, Sample, summarize
+
+SEED = 20261212
+MODEL = "fake-model"
+WARMUP_REQUESTS = 200
+DEFAULT_REQUESTS = {1: 500, 4: 1000, 16: 2000}
+_VOCAB_TEXT = (
+    "how what why when which best way to learn use fix install configure python docker linux "
+    "git api cache memory error server database query index thread lock file network test "
+    "deploy build version update performance latency model token request response"
+)
+VOCAB = tuple(_VOCAB_TEXT.split())
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port: int = s.getsockname()[1]
+        return port
+
+
+def start_server(
+    app: str, port: int, env: dict[str, str], log: IO[bytes]
+) -> subprocess.Popen[bytes]:
+    cmd = [
+        sys.executable, "-m", "uvicorn", app, "--factory",
+        "--host", "127.0.0.1", "--port", str(port),
+        "--no-access-log", "--log-level", "warning",
+    ]  # fmt: skip
+    return subprocess.Popen(cmd, env={**os.environ, **env}, stdout=log, stderr=log)
+
+
+def wait_healthy(port: int, timeout_s: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1.0).status_code == 200:
+                return
+        except httpx.TransportError:
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"server on port {port} did not become healthy")
+
+
+def make_bodies(rng: random.Random, tag: str, n: int) -> list[dict[str, Any]]:
+    """n unique prompts of ~10 words (QQP's median question length)."""
+    return [
+        {
+            "model": MODEL,
+            "messages": [
+                {"role": "user", "content": f"[{tag}-{i}] " + " ".join(rng.choices(VOCAB, k=9))}
+            ],
+            "temperature": 0,
+        }
+        for i in range(n)
+    ]
+
+
+async def run_level(
+    url: str, bodies: list[dict[str, Any]], concurrency: int
+) -> tuple[list[tuple[float, int, httpx.Headers]], float]:
+    """Closed loop: `concurrency` workers each send one request at a time."""
+    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    for body in bodies:
+        queue.put_nowait(body)
+    results: list[tuple[float, int, httpx.Headers]] = []
+    limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
+    async with httpx.AsyncClient(limits=limits, timeout=30.0) as client:
+
+        async def worker() -> None:
+            while True:
+                try:
+                    body = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    return
+                start = time.perf_counter()
+                try:
+                    response = await client.post(url, json=body)
+                    status, headers = response.status_code, response.headers
+                except httpx.HTTPError:
+                    status, headers = 0, httpx.Headers()
+                results.append(((time.perf_counter() - start) * 1000, status, headers))
+
+        start = time.perf_counter()
+        await asyncio.gather(*(worker() for _ in range(concurrency)))
+        wall = time.perf_counter() - start
+    return results, wall
+
+
+def read_overheads(log_path: Path) -> dict[str, float]:
+    overheads: dict[str, float] = {}
+    for line in log_path.read_text().splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("logger") == "kura.request" and event.get("overhead_ms") is not None:
+            overheads[event["request_id"]] = event["overhead_ms"]
+    return overheads
+
+
+def git_state() -> dict[str, Any]:
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], capture_output=True, text=True, check=False
+        ).stdout.strip()
+
+    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain"))}
+
+
+async def run(args: argparse.Namespace) -> Path:
+    rng = random.Random(SEED)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    out = Path(args.out_dir) / f"overhead-{stamp}"
+    out.mkdir(parents=True)
+
+    up_port, gw_port = free_port(), free_port()
+    up_log = (out / "upstream.log").open("wb")
+    gw_log = (out / "gateway.log").open("wb")
+    upstream = start_server(
+        "kura.testing.fake_upstream:create_app", up_port,
+        {"KURA_FAKE_UPSTREAM_DELAY_S": str(args.delay_ms / 1000)}, up_log,
+    )  # fmt: skip
+    gateway_env = {
+        "KURA_BACKEND": "local",
+        "KURA_LOCAL_BASE_URL": f"http://127.0.0.1:{up_port}/v1",
+        "KURA_MODELS": json.dumps({MODEL: "fake:fake-model@1"}),
+        "KURA_CACHE_MODE": "exact",
+        "KURA_BACKEND_TIMEOUT_S": "30",
+    }
+    gateway = start_server("kura.api.app:create_app", gw_port, gateway_env, gw_log)
+    urls: dict[Arm, str] = {
+        "direct": f"http://127.0.0.1:{up_port}/v1/chat/completions",
+        "gateway": f"http://127.0.0.1:{gw_port}/v1/chat/completions",
+    }
+    samples: list[Sample] = []
+    wall_s: dict[tuple[Arm, int], float] = {}
+    try:
+        wait_healthy(up_port)
+        wait_healthy(gw_port)
+        for name, url in urls.items():
+            await run_level(url, make_bodies(rng, f"warmup-{name}", WARMUP_REQUESTS), 16)
+        for level in args.levels:
+            n = DEFAULT_REQUESTS.get(level, 1000)
+            arm: Arm
+            for arm in ("direct", "gateway"):
+                results, wall = await run_level(
+                    urls[arm], make_bodies(rng, f"{arm}-c{level}", n), level
+                )
+                wall_s[(arm, level)] = wall
+                for latency, status, headers in results:
+                    samples.append(
+                        Sample(arm, level, round(latency, 3), status,
+                               headers.get("x-kura-request-id"), None, headers.get("x-kura-cache"))
+                    )  # fmt: skip
+                print(f"c={level:>3} {arm:<7} n={n} wall={wall:.1f}s", file=sys.stderr)
+    finally:
+        for proc in (gateway, upstream):
+            proc.terminate()
+            proc.wait(timeout=10)
+        up_log.close()
+        gw_log.close()
+
+    overheads = read_overheads(out / "gateway.log")
+    samples = [
+        Sample(**{**asdict(s), "internal_overhead_ms": overheads.get(s.request_id or "")})
+        if s.arm == "gateway" else s
+        for s in samples
+    ]  # fmt: skip
+    with (out / "raw.jsonl").open("w") as f:
+        for s in samples:
+            f.write(json.dumps(asdict(s)) + "\n")
+    summary = summarize(samples, wall_s)
+    (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    meta = {
+        "benchmark": "overhead",
+        "started_utc": stamp,
+        "seed": SEED,
+        "upstream_delay_ms": args.delay_ms,
+        "levels": args.levels,
+        "requests_per_level": {lvl: DEFAULT_REQUESTS.get(lvl, 1000) for lvl in args.levels},
+        "warmup_requests_per_arm": WARMUP_REQUESTS,
+        "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
+        "gateway": {"cache_mode": "exact (in-memory)", "workers": 1, **gateway_env},
+        "git": git_state(),
+        "machine": {
+            "platform": platform.platform(),
+            "machine": platform.machine(),
+            "cpu_count": os.cpu_count(),
+            "python": platform.python_version(),
+        },
+        "packages": {
+            p: version(p) for p in ("fastapi", "starlette", "uvicorn", "httpx", "pydantic")
+        },
+        "notes": "Client, gateway and upstream share one machine. overhead_ms excludes "
+        "the request log write, which happens after timing ends; the client-side "
+        "percentile difference includes it.",
+    }
+    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Baseline gateway overhead on cache misses")
+    parser.add_argument("--levels", type=int, nargs="+", default=[1, 4, 16])
+    parser.add_argument("--delay-ms", type=float, default=50.0)
+    parser.add_argument("--out-dir", default="bench/results")
+    out = asyncio.run(run(parser.parse_args(argv)))
+    print(out)
+    print((out / "summary.json").read_text())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
