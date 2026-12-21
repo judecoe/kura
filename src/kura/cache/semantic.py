@@ -8,9 +8,10 @@ an embedding, so this thread isn't the bottleneck.
 
 Capacity is fixed and shared by all namespaces. A full cache makes room by
 dropping expired entries first, then the least recently used ones. It frees 1% of
-capacity at a time because FAISS shifts the vectors it keeps on every removal
-call: removing 100 entries costs no more than removing one, and one per insert
-would take most of this thread's time under load.
+capacity at a time because every FAISS removal call shifts the vectors it keeps.
+At 10,000 entries a call takes up to several ms whether it removes 1 entry or 100,
+so one call per insert would take most of this thread's time under load
+(bench/index.py).
 """
 
 from __future__ import annotations
