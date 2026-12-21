@@ -1,0 +1,242 @@
+[
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 1,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 5.891,
+      "p95": 10.721,
+      "p99": 13.97,
+      "mean": 6.503,
+      "n": 400
+    },
+    "per_s": 153.7
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 4,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 16.534,
+      "p95": 25.875,
+      "p99": 31.596,
+      "mean": 17.397,
+      "n": 400
+    },
+    "per_s": 229.0
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 16,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 66.92,
+      "p95": 78.636,
+      "p99": 83.342,
+      "mean": 66.835,
+      "n": 400
+    },
+    "per_s": 234.5
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 16,
+    "backend_wait_ms": 50.0,
+    "latency_ms": {
+      "p50": 16.571,
+      "p95": 32.595,
+      "p99": 56.663,
+      "mean": 17.888,
+      "n": 400
+    },
+    "per_s": 221.5
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 1,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 5.24,
+      "p95": 8.826,
+      "p99": 10.767,
+      "mean": 5.695,
+      "n": 400
+    },
+    "per_s": 175.6
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 4,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 8.364,
+      "p95": 15.52,
+      "p99": 22.068,
+      "mean": 9.27,
+      "n": 400
+    },
+    "per_s": 430.1
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 16,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 36.94,
+      "p95": 48.97,
+      "p99": 51.838,
+      "mean": 37.255,
+      "n": 400
+    },
+    "per_s": 422.0
+  },
+  {
+    "model": "bge-small-en-v1.5",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 16,
+    "backend_wait_ms": 50.0,
+    "latency_ms": {
+      "p50": 9.575,
+      "p95": 21.352,
+      "p99": 33.188,
+      "mean": 11.252,
+      "n": 400
+    },
+    "per_s": 239.5
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 1,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 3.051,
+      "p95": 5.212,
+      "p99": 6.688,
+      "mean": 3.259,
+      "n": 400
+    },
+    "per_s": 306.7
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 4,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 5.981,
+      "p95": 10.429,
+      "p99": 13.935,
+      "mean": 6.56,
+      "n": 400
+    },
+    "per_s": 606.3
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 16,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 34.607,
+      "p95": 40.236,
+      "p99": 43.099,
+      "mean": 34.566,
+      "n": 400
+    },
+    "per_s": 453.7
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 2,
+    "threads_per_call": 3,
+    "callers": 16,
+    "backend_wait_ms": 50.0,
+    "latency_ms": {
+      "p50": 9.643,
+      "p95": 20.895,
+      "p99": 34.696,
+      "mean": 10.548,
+      "n": 400
+    },
+    "per_s": 244.2
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 1,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 3.02,
+      "p95": 4.917,
+      "p99": 5.975,
+      "mean": 3.205,
+      "n": 400
+    },
+    "per_s": 311.9
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 4,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 4.078,
+      "p95": 7.295,
+      "p99": 9.353,
+      "mean": 4.473,
+      "n": 400
+    },
+    "per_s": 891.1
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 16,
+    "backend_wait_ms": 0.0,
+    "latency_ms": {
+      "p50": 16.22,
+      "p95": 24.917,
+      "p99": 35.858,
+      "mean": 16.664,
+      "n": 400
+    },
+    "per_s": 942.5
+  },
+  {
+    "model": "all-MiniLM-L6-v2",
+    "workers": 4,
+    "threads_per_call": 0,
+    "callers": 16,
+    "backend_wait_ms": 50.0,
+    "latency_ms": {
+      "p50": 8.39,
+      "p95": 16.571,
+      "p99": 18.453,
+      "mean": 9.035,
+      "n": 400
+    },
+    "per_s": 249.5
+  }
+]
