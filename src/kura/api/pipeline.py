@@ -337,7 +337,12 @@ class Gateway:
     async def drain(self) -> None:
         """Wait for in-flight cache writes (shutdown and tests)."""
         while self._pending:
-            await asyncio.gather(*self._pending, return_exceptions=True)
+            writes = list(self._pending)
+            await asyncio.gather(*writes, return_exceptions=True)
+            # Don't leave this to the tasks' own callbacks. If every write is already
+            # done, gather returns without giving those a chance to run, and this
+            # loop would spin forever.
+            self._pending.difference_update(writes)
 
     def _fresh_copy(self, response: ChatCompletionResponse) -> ChatCompletionResponse:
         """A cached answer with a new id and timestamp. The body is otherwise
