@@ -51,14 +51,13 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 ## Notes
 
-- **State:** 302 tests pass (`make check`) on the `week-2-finish` branch. Every step is one commit. Tests need `make redis` first.
+- **State:** 309 tests pass (`make check`) on `main`. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
 - **Full index on the Mac (informational, not the budget):** pooled p95 is 12.6 ms with a full index and 11.1 ms with an empty one, three runs each at 16 concurrent. No semantic lookup timed out while measuring.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.
-- **Known gap:** If a FAISS or embedding call never returned, lookups would keep failing open, but the cancelled work queued behind it would pile up in memory. No such hang has been seen. The v1.5 circuit breaker is the natural place to fix it.
 - **Not yet implemented, though agreed in the plan:** component-level QQP split (week 3).
 - **Models:** the first test run downloads both embedding models (about 150 MB).
 - **Benchmarks:** commit before running so `meta.json` records a clean commit. Raw output is gzipped in `bench/results/`.

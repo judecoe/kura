@@ -285,3 +285,13 @@ One entry per decision: what was decided, what else was considered, and why. New
 
 - **What happened:** `drain()` waited with `gather` in a loop until finished writes removed themselves through callbacks. If every write was already done, `gather` returned without letting those callbacks run, and the loop spun forever. Running the new fault tests in parallel exposed it.
 - **Fix:** `drain()` removes the writes it waited for itself.
+
+## 2026-12-21: Bound the work queued on embedding and index threads
+
+- **Decision:** The embedder and the index thread run their work through `BoundedPool` (`src/kura/threads.py`). It counts jobs that are waiting or running and refuses new ones past 256, which makes the lookup fail open at once. A job whose caller has given up is skipped when a thread reaches it.
+- **Why:** A plain `ThreadPoolExecutor` keeps a cancelled job in its queue until a thread is free to discard it. With one stuck thread, 1,000 timed-out lookups left 1,000 jobs queued, and the queue would keep growing, which breaks "nothing grows unbounded". 256 is far more than 16 to 64 concurrent requests need at once.
+- **Alternatives:**
+  - Leaving it for the v1.5 circuit breaker. The bound is a v1 hard rule.
+  - Reading the executor's private queue size. That is cheaper but relies on CPython internals.
+  - `asyncio.shield` around `wrap_future`, the first version. An overhead A/B on the Mac, alternating old and new code, showed it slower: pooled p95 13.3 ms against 11.3 ms over three pairs, and p50 slower in 6 of 7 pairs. shield adds an event loop step to every call. The pool now fills its own future, which takes no more steps than `run_in_executor`. Over four new pairs it matched the old code: pooled p95 11.1 ms against 11.8 ms, and p50 no slower in any pair.
+- **Runs:** `bench/results/overhead-20261221T2255*` to `T2306*`. Commit `2f4ed9e` is the code before the pool, `800f7d4` uses shield, and `31e3225` is the final version. Some runs from about 23:01 to 23:03 reached about 40 ms p95 under both versions; the machine was busy then.
