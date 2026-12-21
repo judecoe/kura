@@ -11,6 +11,7 @@ at each concurrency level. The primary metric is the per-request overhead the
 gateway logs itself (total minus backend time); see kura.benchmarking.
 
 Usage: uv run python bench/overhead.py [--levels 1 4 16] [--delay-ms 50]
+           [--redis-url redis://127.0.0.1:6379/0]   (default: in-memory exact cache)
 Output: bench/results/overhead-<UTC timestamp>/{meta,summary}.json, raw.jsonl, gateway.log
 """
 
@@ -27,7 +28,7 @@ import socket
 import subprocess
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
@@ -124,16 +125,31 @@ async def run_level(
     return results, wall
 
 
-def read_overheads(log_path: Path) -> dict[str, float]:
-    overheads: dict[str, float] = {}
-    for line in log_path.read_text().splitlines():
+def read_gateway_log(log_path: Path) -> tuple[dict[str, dict[str, Any]], int]:
+    """Request events by request ID, plus how many cache operations failed. The
+    count includes background writes, which belong to no single request."""
+    requests: dict[str, dict[str, Any]] = {}
+    cache_failures = 0
+    for line in log_path.read_text(encoding="utf-8").splitlines():
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
         if event.get("logger") == "kura.request" and event.get("overhead_ms") is not None:
-            overheads[event["request_id"]] = event["overhead_ms"]
-    return overheads
+            requests[event["request_id"]] = event
+        elif event.get("logger") == "kura.cache":
+            cache_failures += 1
+    return requests, cache_failures
+
+
+def with_log_fields(sample: Sample, event: dict[str, Any] | None) -> Sample:
+    if event is None:
+        return sample
+    return replace(
+        sample,
+        internal_overhead_ms=event["overhead_ms"],
+        cache_errors=tuple(event["cache_errors"]),
+    )
 
 
 def git_state() -> dict[str, Any]:
@@ -168,6 +184,8 @@ async def run(args: argparse.Namespace) -> Path:
         "KURA_CACHE_MODE": "exact",
         "KURA_BACKEND_TIMEOUT_S": "30",
     }
+    if args.redis_url:
+        gateway_env["KURA_REDIS_URL"] = args.redis_url
     gateway = start_server("kura.api.app:create_app", gw_port, gateway_env, gw_log)
     urls: dict[Arm, str] = {
         "direct": f"http://127.0.0.1:{up_port}/v1/chat/completions",
@@ -201,12 +219,8 @@ async def run(args: argparse.Namespace) -> Path:
         up_log.close()
         gw_log.close()
 
-    overheads = read_overheads(out / "gateway.log")
-    samples = [
-        Sample(**{**asdict(s), "internal_overhead_ms": overheads.get(s.request_id or "")})
-        if s.arm == "gateway" else s
-        for s in samples
-    ]  # fmt: skip
+    events, cache_failures = read_gateway_log(out / "gateway.log")
+    samples = [with_log_fields(s, events.get(s.request_id or "")) for s in samples]
     with (out / "raw.jsonl").open("w") as f:
         for s in samples:
             f.write(json.dumps(asdict(s)) + "\n")
@@ -221,11 +235,16 @@ async def run(args: argparse.Namespace) -> Path:
         "requests_per_level": {lvl: DEFAULT_REQUESTS.get(lvl, 1000) for lvl in args.levels},
         "warmup_requests_per_arm": WARMUP_REQUESTS,
         "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
-        "gateway": {"cache_mode": "exact (in-memory)", "workers": 1, **gateway_env},
+        "gateway": {
+            "cache_mode": f"exact ({'redis' if args.redis_url else 'in-memory'})",
+            "workers": 1,
+            **gateway_env,
+        },
+        "cache_failures_logged": cache_failures,  # whole run: warm-up and writes too
         "git": git,
         "machine": machine_info(),
         "packages": {
-            p: version(p) for p in ("fastapi", "starlette", "uvicorn", "httpx", "pydantic")
+            p: version(p) for p in ("fastapi", "starlette", "uvicorn", "httpx", "pydantic", "redis")
         },
         "notes": "Client, gateway and upstream share one machine. overhead_ms is timed "
         "in-app by RequestLogMiddleware (request entry to last response byte handed to "
@@ -253,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Baseline gateway overhead on cache misses")
     parser.add_argument("--levels", type=int, nargs="+", default=[1, 4, 16])
     parser.add_argument("--delay-ms", type=float, default=50.0)
+    parser.add_argument("--redis-url", help="use Redis for the exact cache")
     parser.add_argument("--out-dir", default="bench/results")
     out = asyncio.run(run(parser.parse_args(argv)))
     print(out)

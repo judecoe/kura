@@ -74,3 +74,9 @@ def test_cpu_model_is_unknown_when_it_cannot_be_read(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(Path, "read_text", unreadable)
     assert cpu_model() == "unknown"
+
+
+def test_cache_errors_are_reported_next_to_overhead() -> None:
+    timed_out = Sample("gateway", 1, 52.0, 200, "r", 1.0, "miss", ("exact_get:TimeoutError",))
+    [row] = summarize([_gateway(1, 52.0, overhead=1.0), timed_out], {})
+    assert row["cache_errors"] == {"exact_get:TimeoutError": 1}

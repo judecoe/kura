@@ -19,6 +19,7 @@ from kura.backends.fake import FakeBackend
 from kura.backends.openai_compat import OpenAICompatibleBackend
 from kura.cache.base import Cache
 from kura.cache.memory import MemoryCache
+from kura.cache.redis_exact import RedisCache
 from kura.config import Settings
 from kura.obs import configure_logging
 from kura.schemas import ChatCompletionRequest, ErrorDetail, ErrorResponse
@@ -52,8 +53,13 @@ def create_app(
     settings = settings or Settings()
     configure_logging(settings.log_level)
     backend = backend or build_backend(settings)
+    own_redis: RedisCache | None = None  # built here, so closed here
     if settings.cache_mode == "none":
         exact_cache = None
+    elif exact_cache is None and settings.redis_url is not None:
+        exact_cache = own_redis = RedisCache.from_url(
+            settings.redis_url, timeout_s=settings.cache_timeout_s
+        )
     elif exact_cache is None:
         exact_cache = MemoryCache(capacity=settings.exact_cache_capacity)
     gateway = Gateway(
@@ -68,6 +74,8 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await gateway.drain()
+        if own_redis is not None:
+            await own_redis.aclose()
         await backend.aclose()
 
     app = FastAPI(title="Kura", lifespan=lifespan)

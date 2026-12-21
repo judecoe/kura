@@ -36,6 +36,7 @@ class Sample:
     request_id: str | None = None  # gateway arm only
     internal_overhead_ms: float | None = None  # gateway arm only, from the gateway log
     outcome: str | None = None  # gateway arm only, x-kura-cache header
+    cache_errors: tuple[str, ...] = ()  # gateway arm only, from the gateway log
 
 
 def latency_summary(values_ms: Sequence[float]) -> dict[str, float]:
@@ -119,6 +120,9 @@ def summarize(
         row["overhead_ms"] = _percentiles(internal)
         row["overhead_samples"] = len(internal)
         row["gateway_outcomes"] = _count(s.outcome for s in gateway_ok)
+        # Always read next to overhead: a lookup cut off by its time limit is
+        # quick, so failures can make overhead look better than it is.
+        row["cache_errors"] = _count(e for s in gateway_ok for e in s.cache_errors)
         direct, gateway = row["direct"]["latency_ms"], row["gateway"]["latency_ms"]
         row["client_percentile_difference_ms"] = (
             {k: round(gateway[k] - direct[k], 3) for k in gateway} if direct and gateway else None

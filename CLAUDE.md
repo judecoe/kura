@@ -12,6 +12,7 @@ Tooling: uv (deps, Python 3.13), ruff (lint + format), mypy --strict, pytest.
 
 - Install: `make install` (`uv sync`)
 - Full check (run before every commit): `make check` (lint + type check + tests)
+- Start Redis (tests need it; requires Docker): `make redis`
 - Test: `make test` (`uv run pytest`); one file: `uv run pytest tests/unit/test_boundary.py`
 - Lint: `make lint`; auto-fix and format: `make format`
 - Type check: `make typecheck` (`uv run mypy`)

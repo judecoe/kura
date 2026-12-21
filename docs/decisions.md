@@ -172,3 +172,21 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Alternatives:** `gpt-6-luna` accepts temperature only with `reasoning_effort: "none"`, a field the boundary doesn't recognize, so it would need a schema and cache key change. `gpt-4.1-mini` shuts down on January 14, 2027.
 - **Why:** Thinking is off by default, so requests should be cacheable without changing the boundary. It is also the cheapest of the three: $0.10 input and $0.40 output per 1M tokens (checked December 20, 2026; recheck before the final runs).
 - **Tradeoff:** The endpoint is in beta, and Google points new projects to newer models.
+
+## 2026-12-20: Redis exact-match cache
+
+- **Decision:**
+  - `KURA_REDIS_URL` turns Redis on. Without it, the exact cache stays in memory.
+  - The gateway starts even if Redis is down.
+  - No client retries, and no optional handshake messages (RESP3 `HELLO`, client info).
+  - Redis bounds memory itself (`maxmemory` with `allkeys-lru`) and deletes entries at their TTL. `get` also checks `expires_at`, so the gateway's clock decides.
+  - A stored value that can't be read raises CacheError instead of counting as a miss, so it is logged. The next write replaces it.
+- **Alternatives:** redis-py's default retries and handshake. Evicting from the client.
+- **Why:** Everything has to fit in the 10 ms cache limit. On the dev PC, 16 first connections at once took up to 16 ms with the default handshake and 7 ms without it. A retry would spend the limit on a server that just failed.
+- **Windows:** Use `127.0.0.1`, not `localhost`. `localhost` tries IPv6 first and took about 2 s to connect, so every lookup would time out.
+
+## 2026-12-20: Tests need a real Redis
+
+- **Decision:** The suite runs against the Redis in compose.yaml (`make redis`) and fails if it isn't running. Each test uses a random key prefix, so nothing is flushed.
+- **Alternatives:** fakeredis. Skipping when Redis is missing.
+- **Why:** The bugs that matter here are in timeouts, cancellation and connection reuse, which an imitation wouldn't show. One test cancels a lookup partway through and checks that the late reply never reaches the next request. A skip could pass unnoticed.

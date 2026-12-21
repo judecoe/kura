@@ -4,6 +4,7 @@ Example:
     KURA_BACKEND=local
     KURA_LOCAL_BASE_URL=http://localhost:11434/v1
     KURA_MODELS='{"qwen2.5:7b": "ollama:qwen2.5:7b@sha256:..."}'
+    KURA_REDIS_URL=redis://127.0.0.1:6379/0
 """
 
 from __future__ import annotations
@@ -31,6 +32,11 @@ class Settings(BaseSettings):
     # Cache
     cache_mode: Literal["none", "exact"] = "exact"  # "semantic" arrives in week 2
     cache_ttl_s: float = Field(default=3600.0, gt=0)
+    # Redis for the exact-match cache; unset means in-process memory. Use
+    # 127.0.0.1, not localhost: on Windows localhost tries IPv6 first, which takes
+    # about 2 s to fail, so every lookup would hit cache_timeout_s.
+    redis_url: str | None = None
+    # In-memory cache only. With Redis, the server's maxmemory sets the bound.
     exact_cache_capacity: int = Field(default=10_000, ge=1)
     # Time limit per cache operation; past it the request falls through to the backend.
     cache_timeout_s: float = Field(default=0.010, gt=0)

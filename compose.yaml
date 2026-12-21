@@ -1,0 +1,24 @@
+# Redis for the exact-match cache. The gateway service joins this file in week 4.
+#   make redis   (or: docker compose up -d --wait redis)
+services:
+  redis:
+    image: redis:8.12.2-alpine
+    # A cache, not a store: bounded memory, least recently used entries evicted
+    # first, nothing written to disk.
+    command:
+      - redis-server
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "127.0.0.1:6379:6379" # loopback only: this Redis has no password
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 1s
+      retries: 30

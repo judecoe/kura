@@ -1,8 +1,12 @@
 """Builders shared across tests."""
 
+import time
+import uuid
+from collections.abc import Callable
 from typing import Any
 
 from kura.cache.base import CacheEntry
+from kura.cache.redis_exact import RedisCache
 from kura.keys import NO_SYSTEM_PROMPT, CacheKey, Namespace
 from kura.schemas import ChatCompletionRequest, ChatCompletionResponse
 
@@ -46,6 +50,15 @@ def entry(
     ttl_s: float = 60.0,
 ) -> CacheEntry:
     return CacheEntry(response(text), prompt, created_at, created_at + ttl_s)
+
+
+def redis_cache(
+    url: str, *, clock: Callable[[], float] = time.time, timeout_s: float = 1.0
+) -> RedisCache:
+    """A RedisCache with its own random key prefix, so tests never see each
+    other's entries and never need to flush a database. Keys expire via TTL."""
+    prefix = f"kura-test:{uuid.uuid4().hex}:"
+    return RedisCache.from_url(url, timeout_s=timeout_s, key_prefix=prefix, clock=clock)
 
 
 def chat_request(text: str = "What is a mutex?", **overrides: Any) -> dict[str, Any]:
