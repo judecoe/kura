@@ -1,7 +1,11 @@
 """The request lifecycle, independent of HTTP.
 
-Boundary check -> exact lookup -> semantic lookup -> backend -> return, then
-background writes to both caches. Coalescing will go between the two lookups.
+Boundary check -> exact lookup -> coalescing -> semantic lookup -> backend ->
+return, then background writes to both caches.
+
+Coalescing: while one request (the leader) is working out an answer, identical
+requests wait for it instead of repeating the work. If the leader fails, each
+waiter calls the backend itself.
 
 Fail-open: every cache operation runs through `_guarded`, which applies a time
 limit and turns any exception into "no result" plus a log entry. A cache fault
@@ -29,13 +33,16 @@ request_logger = logging.getLogger("kura.request")
 cache_logger = logging.getLogger("kura.cache")
 
 
+type CacheWrite = tuple[str, Cache, float]  # stage, cache, time limit
+
+
 class Outcome(StrEnum):
     """How a request was served. Logged for every request."""
 
     BYPASS = "bypass"
     EXACT_HIT = "exact_hit"
     SEMANTIC_HIT = "semantic_hit"
-    COALESCED = "coalesced"  # week 2
+    COALESCED = "coalesced"  # shared the answer of an identical request in flight
     MISS = "miss"
     REJECTED = "rejected"  # invalid request; never reached the cache or backend
 
@@ -52,6 +59,9 @@ class RequestLog:
     bypass_detail: str | None = None
     namespace: str | None = None  # first 12 hex chars of the namespace digest
     similarity: float | None = None  # best semantic score, logged on misses too
+    # Coalesced requests only: how the shared answer was found. "semantic_hit" means
+    # this request was served a semantic match too, so it counts in false-hit rates.
+    leader_outcome: Outcome | None = None
     status: int = 200
     error: str | None = None
     cache_errors: list[str] = field(default_factory=list)
@@ -60,7 +70,9 @@ class RequestLog:
     # response byte handed to the server, so body parsing, validation and
     # response serialization all count as gateway time.
     total_ms: float | None = None
-    overhead_ms: float | None = None  # total minus time inside the backend call
+    # Total minus time inside the backend call. None if the request waited for a
+    # leader: that wait mixes the leader's gateway time with its backend time.
+    overhead_ms: float | None = None
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     billed: bool = False  # True only if the backend was called for this request
@@ -68,7 +80,8 @@ class RequestLog:
     def finish(self, total_ms: float) -> None:
         """Record the end-to-end in-app time and derive overhead from it."""
         self.total_ms = round(total_ms, 3)
-        self.overhead_ms = round(total_ms - self.stages_ms.get("backend", 0.0), 3)
+        if "coalesce_wait" not in self.stages_ms:
+            self.overhead_ms = round(total_ms - self.stages_ms.get("backend", 0.0), 3)
 
     def emit(self) -> None:
         level = logging.WARNING if self.status >= 500 else logging.INFO
@@ -110,6 +123,9 @@ class Gateway:
         self._max_pending_writes = max_pending_writes
         self._clock = clock
         self._pending: set[asyncio.Task[None]] = set()
+        # Exact digest -> the answer its leader is working on, or None if the leader
+        # failed. Holds at most one item per request in progress.
+        self._flights: dict[str, asyncio.Future[GatewayResult | None]] = {}
 
     @property
     def backend(self) -> Backend:
@@ -169,6 +185,52 @@ class Gateway:
             self._record_usage(lookup.entry.response, log)
             return GatewayResult(self._fresh_copy(lookup.entry.response), Outcome.EXACT_HIT)
 
+        digest = key.exact_digest()
+        flight = self._flights.get(digest)
+        if flight is not None:
+            shared = await self._wait_for_leader(flight, log)
+            if shared is not None:
+                return shared
+            # No semantic lookup: the leader already tried, and this request has
+            # waited long enough.
+            return await self._serve_miss(request, key, [self._exact_write(exact)], log)
+
+        # No await since the check above, so two requests can't both become leader.
+        flight = asyncio.get_running_loop().create_future()
+        self._flights[digest] = flight
+        try:
+            result = await self._lead(request, key, exact, log)
+            flight.set_result(result)
+            return result
+        finally:
+            # Runs on failure and cancellation too, so waiters are never stranded.
+            del self._flights[digest]
+            if not flight.done():
+                flight.set_result(None)
+
+    async def _wait_for_leader(
+        self, flight: asyncio.Future[GatewayResult | None], log: RequestLog
+    ) -> GatewayResult | None:
+        """The leader's answer, or None if the leader failed."""
+        t = time.perf_counter()
+        try:
+            # shield: cancelling one waiter must not cancel the future they all share.
+            result = await asyncio.shield(flight)
+        finally:
+            log.stages_ms["coalesce_wait"] = _ms_since(t)
+        if result is None:
+            return None
+        log.outcome, log.leader_outcome = Outcome.COALESCED, result.outcome
+        log.similarity = result.similarity
+        self._record_usage(result.response, log)
+        return GatewayResult(
+            self._fresh_copy(result.response), Outcome.COALESCED, result.similarity
+        )
+
+    async def _lead(
+        self, request: ChatCompletionRequest, key: CacheKey, exact: Cache, log: RequestLog
+    ) -> GatewayResult:
+        """Semantic lookup, then the backend."""
         semantic = self._semantic
         near = None
         if semantic is not None:
@@ -185,13 +247,25 @@ class Gateway:
                 response = self._fresh_copy(near.entry.response)
                 return GatewayResult(response, Outcome.SEMANTIC_HIT, near.score)
 
-        log.outcome = Outcome.MISS
-        response = await self._call_backend(request, log)
-        writes = [("exact_put", exact, self._cache_timeout_s)]
+        writes = [self._exact_write(exact)]
         # If the lookup just failed, a write would need the same broken or
         # overloaded embedder, so skip it.
         if semantic is not None and near is not None:
             writes.append(("semantic_put", semantic, self._semantic_timeout_s))
+        return await self._serve_miss(request, key, writes, log)
+
+    def _exact_write(self, exact: Cache) -> CacheWrite:
+        return ("exact_put", exact, self._cache_timeout_s)
+
+    async def _serve_miss(
+        self,
+        request: ChatCompletionRequest,
+        key: CacheKey,
+        writes: list[CacheWrite],
+        log: RequestLog,
+    ) -> GatewayResult:
+        log.outcome = Outcome.MISS
+        response = await self._call_backend(request, log)
         self._schedule_writes(writes, key, response, log)
         return GatewayResult(response, Outcome.MISS)
 
@@ -238,7 +312,7 @@ class Gateway:
 
     def _schedule_writes(
         self,
-        writes: list[tuple[str, Cache, float]],  # stage, cache, time limit
+        writes: list[CacheWrite],
         key: CacheKey,
         response: ChatCompletionResponse,
         log: RequestLog,
