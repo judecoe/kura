@@ -1,0 +1,40 @@
+[
+  {
+    "concurrency": 16,
+    "direct": {
+      "requests": 2000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 53.156,
+        "p95": 63.898,
+        "p99": 76.284
+      },
+      "throughput_rps": 292.6
+    },
+    "gateway": {
+      "requests": 2000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 61.743,
+        "p95": 70.274,
+        "p99": 79.537
+      },
+      "throughput_rps": 252.7
+    },
+    "overhead_ms": {
+      "p50": 7.474,
+      "p95": 13.798,
+      "p99": 18.087
+    },
+    "overhead_samples": 2000,
+    "gateway_outcomes": {
+      "miss": 2000
+    },
+    "cache_errors": {},
+    "client_percentile_difference_ms": {
+      "p50": 8.587,
+      "p95": 6.376,
+      "p99": 3.253
+    }
+  }
+]

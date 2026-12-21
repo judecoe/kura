@@ -71,14 +71,28 @@ class BoundedPool:
             with self._lock:
                 self._backlog -= 1
             raise
-        wrapped = asyncio.wrap_future(future)
-        # Nobody reads the result once the caller has gone. Reading it here stops
-        # asyncio from logging "exception was never retrieved".
-        wrapped.add_done_callback(lambda f: f.cancelled() or f.exception())
+        # Our own future rather than asyncio.wrap_future: cancelling the caller then
+        # leaves the job alone, so the count stays right, and `abandoned` skips it.
+        # It costs no more event loop steps than run_in_executor.
+        loop = asyncio.get_running_loop()
+        waiter: asyncio.Future[T] = loop.create_future()
+
+        def deliver(done: Future[T]) -> None:  # on the event loop
+            if waiter.done():
+                return  # the caller gave up; nobody wants the result or the error
+            error = done.exception()
+            if error is None:
+                waiter.set_result(done.result())
+            else:
+                waiter.set_exception(error)
+
+        def on_done(done: Future[T]) -> None:  # on the pool thread
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(deliver, done)
+
+        future.add_done_callback(on_done)
         try:
-            # shield: asyncio would otherwise cancel the job in the executor's
-            # queue, where it would sit uncounted. `abandoned` skips it instead.
-            return await asyncio.shield(wrapped)
+            return await waiter
         except asyncio.CancelledError:
             abandoned.set()
             raise
