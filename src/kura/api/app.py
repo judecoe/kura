@@ -20,7 +20,9 @@ from kura.backends.openai_compat import OpenAICompatibleBackend
 from kura.cache.base import Cache
 from kura.cache.memory import MemoryCache
 from kura.cache.redis_exact import RedisCache
+from kura.cache.semantic import SemanticCache
 from kura.config import Settings
+from kura.embedding import OnnxEmbedder
 from kura.obs import configure_logging
 from kura.schemas import ChatCompletionRequest, ErrorDetail, ErrorResponse
 
@@ -42,31 +44,54 @@ def build_backend(settings: Settings) -> Backend:
     )
 
 
+def build_semantic_cache(settings: Settings) -> SemanticCache:
+    """Load the embedding model and build an empty semantic cache."""
+    assert settings.semantic_threshold is not None  # noqa: S101 - Settings validated it
+    embedder = OnnxEmbedder(
+        settings.embed_model,
+        workers=settings.embed_workers,
+        threads_per_call=settings.embed_threads,
+    )
+    return SemanticCache(
+        embedder, threshold=settings.semantic_threshold, capacity=settings.semantic_capacity
+    )
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     backend: Backend | None = None,
     exact_cache: Cache | None = None,
+    semantic_cache: Cache | None = None,
 ) -> FastAPI:
-    """Build the app. `backend` and `exact_cache` override what settings would
-    construct (tests inject fakes); exact_cache is ignored when cache_mode=none."""
+    """Build the app. `backend`, `exact_cache` and `semantic_cache` override what
+    settings would construct (tests inject fakes). A cache that cache_mode turns
+    off is ignored."""
     settings = settings or Settings()
     configure_logging(settings.log_level)
     backend = backend or build_backend(settings)
-    own_redis: RedisCache | None = None  # built here, so closed here
+    owned: list[RedisCache | SemanticCache] = []  # built here, so closed here
     if settings.cache_mode == "none":
         exact_cache = None
     elif exact_cache is None and settings.redis_url is not None:
-        exact_cache = own_redis = RedisCache.from_url(
-            settings.redis_url, timeout_s=settings.cache_timeout_s
-        )
+        redis_cache = RedisCache.from_url(settings.redis_url, timeout_s=settings.cache_timeout_s)
+        owned.append(redis_cache)
+        exact_cache = redis_cache
     elif exact_cache is None:
         exact_cache = MemoryCache(capacity=settings.exact_cache_capacity)
+    if settings.cache_mode != "semantic":
+        semantic_cache = None
+    elif semantic_cache is None:
+        built = build_semantic_cache(settings)
+        owned.append(built)
+        semantic_cache = built
     gateway = Gateway(
         backend=backend,
         exact_cache=exact_cache,
+        semantic_cache=semantic_cache,
         ttl_s=settings.cache_ttl_s,
         cache_timeout_s=settings.cache_timeout_s,
+        semantic_timeout_s=settings.semantic_timeout_s,
         max_pending_writes=settings.max_pending_writes,
     )
 
@@ -74,8 +99,8 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await gateway.drain()
-        if own_redis is not None:
-            await own_redis.aclose()
+        for cache in owned:
+            await cache.aclose()
         await backend.aclose()
 
     app = FastAPI(title="Kura", lifespan=lifespan)

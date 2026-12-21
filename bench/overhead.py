@@ -12,6 +12,7 @@ gateway logs itself (total minus backend time); see kura.benchmarking.
 
 Usage: uv run python bench/overhead.py [--levels 1 4 16] [--delay-ms 50]
            [--redis-url redis://127.0.0.1:6379/0]   (default: in-memory exact cache)
+           [--semantic [--embed-model all-MiniLM-L6-v2]]   (default: exact cache only)
 Output: bench/results/overhead-<UTC timestamp>/{meta,summary}.json, raw.jsonl, gateway.log
 """
 
@@ -37,6 +38,7 @@ from typing import IO, Any
 import httpx
 
 from kura.benchmarking import Arm, Sample, machine_info, require_all_misses, summarize
+from kura.embedding import MODELS
 
 SEED = 20261212
 MODEL = "fake-model"
@@ -186,6 +188,16 @@ async def run(args: argparse.Namespace) -> Path:
         "KURA_CACHE_MODE": "exact",
         "KURA_BACKEND_TIMEOUT_S": "30",
     }
+    if args.semantic:
+        gateway_env |= {
+            "KURA_CACHE_MODE": "semantic",
+            # Every request still embeds and searches, but no two prompts are
+            # similar enough to hit, so all of them are misses.
+            "KURA_SEMANTIC_THRESHOLD": "1.0",
+            "KURA_EMBED_MODEL": args.embed_model,
+            "KURA_EMBED_WORKERS": str(args.embed_workers),
+            "KURA_EMBED_THREADS": str(args.embed_threads),
+        }
     if args.redis_url:
         gateway_env["KURA_REDIS_URL"] = args.redis_url
     gateway = start_server("kura.api.app:create_app", gw_port, gateway_env, gw_log)
@@ -238,7 +250,8 @@ async def run(args: argparse.Namespace) -> Path:
         "warmup_requests_per_arm": WARMUP_REQUESTS,
         "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
         "gateway": {
-            "cache_mode": f"exact ({'redis' if args.redis_url else 'in-memory'})",
+            "exact_cache": "redis" if args.redis_url else "in-memory",
+            "semantic_cache": args.semantic,
             "workers": 1,
             **gateway_env,
         },
@@ -246,7 +259,18 @@ async def run(args: argparse.Namespace) -> Path:
         "git": git,
         "machine": machine_info(),
         "packages": {
-            p: version(p) for p in ("fastapi", "starlette", "uvicorn", "httpx", "pydantic", "redis")
+            p: version(p)
+            for p in (
+                "fastapi",
+                "starlette",
+                "uvicorn",
+                "httpx",
+                "pydantic",
+                "redis",
+                "faiss-cpu",
+                "onnxruntime",
+                "tokenizers",
+            )
         },
         "notes": "Client, gateway and upstream share one machine. overhead_ms is timed "
         "in-app by RequestLogMiddleware (request entry to last response byte handed to "
@@ -276,6 +300,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--levels", type=int, nargs="+", default=[1, 4, 16])
     parser.add_argument("--delay-ms", type=float, default=50.0)
     parser.add_argument("--redis-url", help="use Redis for the exact cache")
+    parser.add_argument("--semantic", action="store_true", help="turn on the semantic cache")
+    parser.add_argument("--embed-model", choices=list(MODELS), default="bge-small-en-v1.5")
+    parser.add_argument("--embed-workers", type=int, default=4)
+    parser.add_argument("--embed-threads", type=int, default=0)
     parser.add_argument("--out-dir", default="bench/results")
     out = asyncio.run(run(parser.parse_args(argv)))
     print(out)

@@ -196,3 +196,33 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Decision:** Add sniffio as a runtime dependency, although Kura never imports it.
 - **Alternative:** Marking the module as missing in `sys.modules` ourselves. That needs no dependency, but it is a hack that could confuse other libraries.
 - **Why:** httpcore (inside httpx) tries `import sniffio` several times per request and carries on without it. Python doesn't cache failed imports, so each try searched the disk again. That cost about 5 ms of CPU per request on the dev PC and kept the event loop about 97% busy. A test checks that a warm backend call looks for no modules at all.
+
+## 2026-12-20: One thread owns the semantic index
+
+- **Decision:** A single thread does every index search, insert and removal.
+- **Alternative:** Searches on several threads and one writer, kept apart by a lock (the approved plan).
+- **Why:** FAISS can't be read while it is being changed. With one owner that can't happen, so there is no lock to get wrong. Searching is far quicker than embedding, so this thread isn't the bottleneck. Step 4 measures that at full capacity.
+
+## 2026-12-20: Prompts the model can't fully read skip the semantic cache
+
+- **Decision:** A prompt never hits and is never stored if it is longer than the model reads (512 tokens for bge-small) or has a character the model doesn't know.
+- **Alternative:** Cutting off long prompts, as sentence-transformers and fastembed do.
+- **Why:** The model turns everything it can't read into nothing, or into one shared token. Two long prompts that differ only at the end scored 1.000000, and so did two prompts that differed only by emoji. No threshold can separate those.
+- **Known gap:** Prompts that differ only in case, accents or spacing also score 1.0 ("polish" and "Polish", "resume" and "résumé", differently indented Python). Most such pairs do mean the same thing, so these still hit. This belongs in the write-up's limitations.
+
+## 2026-12-20: Semantic cache behavior
+
+- **Decision:**
+  - The threshold has no default. Semantic mode won't start without one.
+  - Capacity counts entries across all namespaces, and a namespace's index is deleted when it becomes empty. Until eviction arrives in step 4, a full index skips new entries.
+  - An expired entry never hides a live one behind it, and never blocks a near-duplicate from being stored.
+  - Semantic hits are not copied to the exact cache.
+  - Semantic lookups have their own 100 ms limit. If a lookup fails, the write after it is skipped too.
+  - The embedding model is loaded at startup, and the gateway won't start if it can't be. Redis being down doesn't stop startup.
+- **Alternatives:** A default threshold. Copying semantic hits to the exact cache, which would turn a possibly wrong match into an exact hit with no similarity score in the log.
+- **Why:** A guessed threshold silently serves wrong answers. A write after a failed lookup would need the same broken or overloaded embedder. A missing model is a setup mistake that won't fix itself, while Redis can come back.
+
+## 2026-12-20: Drop torch and fastembed
+
+- **Decision:** Remove the `embed-bench` dependency group. Tests compare our similarity scores with reference values computed once from the original PyTorch models.
+- **Why:** The runtime comparison is settled, and the group installed more than 600 MB. The week 1 results and the script that produced them are still in git history.

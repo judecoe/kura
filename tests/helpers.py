@@ -2,11 +2,14 @@
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
+
+import numpy as np
 
 from kura.cache.base import CacheEntry
 from kura.cache.redis_exact import RedisCache
+from kura.embedding import Vector
 from kura.keys import NO_SYSTEM_PROMPT, CacheKey, Namespace
 from kura.schemas import ChatCompletionRequest, ChatCompletionResponse
 
@@ -50,6 +53,35 @@ def entry(
     ttl_s: float = 60.0,
 ) -> CacheEntry:
     return CacheEntry(response(text), prompt, created_at, created_at + ttl_s)
+
+
+def unit(*values: float) -> Vector:
+    """A unit vector pointing along `values`, padded with zeros to 64 dimensions."""
+    v = np.zeros(64, dtype=np.float32)
+    v[: len(values)] = values
+    out: Vector = v / np.linalg.norm(v)
+    return out
+
+
+class FakeEmbedder:
+    """Looks prompts up in `vectors`. Any other prompt gets its own fixed random
+    direction, which in 64 dimensions is never close to another one."""
+
+    dim = 64
+
+    def __init__(self, vectors: Mapping[str, Vector | None] | None = None) -> None:
+        self.vectors = dict(vectors or {})
+        self.calls: list[str] = []
+
+    async def embed(self, text: str) -> Vector | None:
+        self.calls.append(text)
+        if text in self.vectors:
+            return self.vectors[text]
+        seed = int.from_bytes(text.encode()[:64].ljust(1, b"0"), "big")
+        return unit(*np.random.default_rng(seed).normal(size=64))
+
+    async def aclose(self) -> None:
+        return None
 
 
 def redis_cache(

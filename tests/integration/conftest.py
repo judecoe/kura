@@ -39,10 +39,18 @@ def request_logs() -> Iterator[LogCapture]:
     logger.removeHandler(handler)
 
 
-def make_app(backend: Backend, exact_cache: Cache | None = None, **settings: Any) -> FastAPI:
+def make_app(
+    backend: Backend,
+    exact_cache: Cache | None = None,
+    semantic_cache: Cache | None = None,
+    **settings: Any,
+) -> FastAPI:
     defaults: dict[str, Any] = {"backend": "fake", "cache_timeout_s": 0.05}
     return create_app(
-        Settings(**{**defaults, **settings}), backend=backend, exact_cache=exact_cache
+        Settings(**{**defaults, **settings}),
+        backend=backend,
+        exact_cache=exact_cache,
+        semantic_cache=semantic_cache,
     )
 
 

@@ -1,6 +1,5 @@
 """Behaviour every Cache implementation must have.
 
-The FAISS semantic cache joins IMPLEMENTATIONS when it lands.
 Behaviour that legitimately differs (overwrite vs first-wins, near-neighbour
 hits) is tested per implementation, not here.
 """
@@ -12,7 +11,8 @@ import pytest
 
 from kura.cache.base import Cache
 from kura.cache.memory import MemoryCache
-from tests.helpers import entry, key, namespace, redis_cache
+from kura.cache.semantic import SemanticCache
+from tests.helpers import FakeEmbedder, entry, key, namespace, redis_cache
 
 
 class FakeClock:
@@ -44,7 +44,16 @@ def redis(clock: FakeClock, redis_url: str) -> Harness:
     return Harness(cache, clock, close=cache.aclose)
 
 
-IMPLEMENTATIONS = [pytest.param(memory, id="memory"), pytest.param(redis, id="redis")]
+def semantic(clock: FakeClock, _redis_url: str) -> Harness:
+    cache = SemanticCache(FakeEmbedder(), threshold=0.9, capacity=100, clock=clock)
+    return Harness(cache, clock, close=cache.aclose)
+
+
+IMPLEMENTATIONS = [
+    pytest.param(memory, id="memory"),
+    pytest.param(redis, id="redis"),
+    pytest.param(semantic, id="semantic"),
+]
 
 pytestmark = pytest.mark.anyio
 
