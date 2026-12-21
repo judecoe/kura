@@ -190,3 +190,9 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Decision:** The suite runs against the Redis in compose.yaml (`make redis`) and fails if it isn't running. Each test uses a random key prefix, so nothing is flushed.
 - **Alternatives:** fakeredis. Skipping when Redis is missing.
 - **Why:** The bugs that matter here are in timeouts, cancellation and connection reuse, which an imitation wouldn't show. One test cancels a lookup partway through and checks that the late reply never reaches the next request. A skip could pass unnoticed.
+
+## 2026-12-20: Depend on sniffio
+
+- **Decision:** Add sniffio as a runtime dependency, although Kura never imports it.
+- **Alternative:** Marking the module as missing in `sys.modules` ourselves. That needs no dependency, but it is a hack that could confuse other libraries.
+- **Why:** httpcore (inside httpx) tries `import sniffio` several times per request and carries on without it. Python doesn't cache failed imports, so each try searched the disk again. That cost about 5 ms of CPU per request on the dev PC and kept the event loop about 97% busy. A test checks that a warm backend call looks for no modules at all.
