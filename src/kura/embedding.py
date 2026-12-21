@@ -7,8 +7,6 @@ to the model score 1.0, and no similarity threshold can tell them apart.
 
 from __future__ import annotations
 
-import asyncio
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -17,6 +15,8 @@ import numpy.typing as npt
 import onnxruntime
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
+
+from kura.threads import BoundedPool
 
 type Vector = npt.NDArray[np.float32]
 type ModelName = Literal["bge-small-en-v1.5", "all-MiniLM-L6-v2"]
@@ -96,7 +96,7 @@ class OnnxEmbedder:
             self._fetch(self._spec.file), options, providers=["CPUExecutionProvider"]
         )
         self._input_names = {i.name for i in self._session.get_inputs()}
-        self._pool = ThreadPoolExecutor(workers, thread_name_prefix="kura-embed")
+        self._pool = BoundedPool(workers, name="kura-embed")
 
     def _fetch(self, filename: str) -> str:
         """Local path of a model file. Needs no network once it is cached."""
@@ -107,7 +107,7 @@ class OnnxEmbedder:
         return self._spec.dim
 
     async def embed(self, text: str) -> Vector | None:
-        return await asyncio.get_running_loop().run_in_executor(self._pool, self.embed_sync, text)
+        return await self._pool.run(lambda: self.embed_sync(text))
 
     def embed_sync(self, text: str) -> Vector | None:
         """Embed on the calling thread. Returns None if the text is longer than the

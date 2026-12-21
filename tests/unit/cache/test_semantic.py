@@ -256,6 +256,36 @@ async def test_concurrent_reads_writes_and_removals_stay_consistent() -> None:
         assert (await cache.get(key(f"prompt {i}"))).hit
 
 
+async def test_stuck_index_thread_fails_lookups_fast_without_queueing_them() -> None:
+    release = threading.Event()
+
+    def stuck_clock() -> float:  # only index work reads the clock
+        release.wait()
+        return 1000.0
+
+    cache = SemanticCache(
+        FakeEmbedder(VECTORS), threshold=0.9, capacity=10, clock=stuck_clock, max_backlog=8
+    )
+    put = asyncio.create_task(cache.put(key("a"), entry()))
+    await asyncio.sleep(0.01)
+    busy = 0
+    for _ in range(200):
+        try:
+            async with asyncio.timeout(0.001):
+                await cache.get(key("a"))
+        except TimeoutError:
+            pass
+        except CacheError as exc:
+            assert "PoolBusyError" in str(exc)
+            busy += 1
+        assert cache._thread.backlog <= 8
+    assert busy >= 190
+    release.set()
+    await put
+    assert (await cache.get(key("a"))).hit
+    await cache.aclose()
+
+
 class BrokenEmbedder(FakeEmbedder):
     async def embed(self, text: str) -> Vector | None:
         raise RuntimeError("model fell over")

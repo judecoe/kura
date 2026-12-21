@@ -16,13 +16,11 @@ so one call per insert would take most of this thread's time under load
 
 from __future__ import annotations
 
-import asyncio
 import itertools
 import logging
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
@@ -32,6 +30,7 @@ import numpy as np
 from kura.cache.base import MISS, CacheEntry, CacheError, Lookup
 from kura.embedding import Embedder, Vector
 from kura.keys import CacheKey
+from kura.threads import MAX_BACKLOG, BoundedPool
 
 logger = logging.getLogger("kura.cache")
 
@@ -59,9 +58,11 @@ class SemanticCache:
         threshold: float,
         capacity: int,
         clock: Callable[[], float] = time.time,
+        max_backlog: int = MAX_BACKLOG,
     ) -> None:
         """`capacity` counts entries across all namespaces. Takes ownership of
-        `embedder` and closes it in aclose()."""
+        `embedder` and closes it in aclose(). Past `max_backlog` index jobs
+        waiting or running, new ones fail at once (see kura.threads)."""
         if not 0 < threshold <= 1:
             raise ValueError("threshold must be in (0, 1]")
         if capacity < 1:
@@ -75,7 +76,7 @@ class SemanticCache:
         # same prompt again. Only touched on the event loop.
         self._recent: OrderedDict[str, Vector] = OrderedDict()
         # Everything below is only touched on the index thread.
-        self._thread = ThreadPoolExecutor(1, thread_name_prefix="kura-index")
+        self._thread = BoundedPool(1, name="kura-index", max_backlog=max_backlog)
         self._stores: dict[str, _Store] = {}
         self._next_id = itertools.count()
         # Vector ID -> namespace, least recently used first. An entry is used when it
@@ -115,8 +116,7 @@ class SemanticCache:
             self._recent.popitem(last=False)
 
     async def _on_index_thread[T](self, what: str, work: Callable[[], T]) -> T:
-        future = asyncio.get_running_loop().run_in_executor(self._thread, work)
-        return await _as_cache_error(what, future)
+        return await _as_cache_error(what, self._thread.run(work))
 
     # ---- index thread only ----
 
