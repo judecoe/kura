@@ -21,7 +21,6 @@ import asyncio
 import gzip
 import json
 import os
-import platform
 import random
 import shutil
 import socket
@@ -36,7 +35,7 @@ from typing import IO, Any
 
 import httpx
 
-from kura.benchmarking import Arm, Sample, summarize
+from kura.benchmarking import Arm, Sample, machine_info, summarize
 
 SEED = 20261212
 MODEL = "fake-model"
@@ -224,12 +223,7 @@ async def run(args: argparse.Namespace) -> Path:
         "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
         "gateway": {"cache_mode": "exact (in-memory)", "workers": 1, **gateway_env},
         "git": git,
-        "machine": {
-            "platform": platform.platform(),
-            "machine": platform.machine(),
-            "cpu_count": os.cpu_count(),
-            "python": platform.python_version(),
-        },
+        "machine": machine_info(),
         "packages": {
             p: version(p) for p in ("fastapi", "starlette", "uvicorn", "httpx", "pydantic")
         },

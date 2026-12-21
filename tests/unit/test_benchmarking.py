@@ -1,6 +1,9 @@
+import sys
+from pathlib import Path
+
 import pytest
 
-from kura.benchmarking import Sample, latency_summary, summarize
+from kura.benchmarking import Sample, cpu_model, latency_summary, machine_info, summarize
 
 
 def _direct(c: int, ms: float, status: int = 200) -> Sample:
@@ -54,3 +57,20 @@ def test_latency_summary() -> None:
 def test_latency_summary_rejects_empty() -> None:
     with pytest.raises(ValueError, match="no latencies"):
         latency_summary([])
+
+
+def test_machine_info_identifies_the_cpu() -> None:
+    info = machine_info()
+    assert set(info) == {"cpu", "platform", "machine", "cpu_count", "python"}
+    assert info["cpu"] == cpu_model()
+    assert info["cpu"]
+
+
+def test_cpu_model_is_unknown_when_it_cannot_be_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    def unreadable(*_: object, **__: object) -> str:
+        raise OSError
+
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    assert cpu_model() == "unknown"

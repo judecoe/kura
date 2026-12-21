@@ -137,3 +137,38 @@ One entry per decision: what was decided, what else was considered, and why. New
 
 - **Decision:** Disable ruff S311 project-wide.
 - **Why:** Seeded RNGs exist for reproducible splits and benchmarks and are never used for anything security-related.
+
+## 2026-12-20: Embedding model: bge-small-en-v1.5, MiniLM as the fallback
+
+- **Decision:** Use bge-small-en-v1.5. Switch to all-MiniLM-L6-v2 only if the real gateway misses the overhead budget with bge-small.
+- **Alternative:** MiniLM now, as the week 1 numbers suggested.
+- **Why:**
+  - The week 1 test had 16 callers that only embedded. The budget is about 16 concurrent requests, which also wait on a backend. With the overhead benchmark's 50 ms backend wait, embedding p95 on the PC was about 20 ms for bge-small and 16 ms for MiniLM (embedding only: 42-45 ms and 20-21 ms).
+  - MiniLM's model card lists 103,663 Quora question triplets as training data, so a false-hit rate measured on QQP could look better than it is. bge-small's card doesn't mention QQP training, which doesn't rule it out. The write-up must say so.
+- **Status of the numbers:** Exploratory, embedding alone, not kept as raw results. The committed step 2 benchmark decides whether the fallback applies.
+
+## 2026-12-20: Embedding runtime: onnxruntime directly
+
+- **Decision:** Run the ONNX model with onnxruntime and tokenizers, and download it with huggingface-hub. We own the tokenizing and pooling code.
+- **Alternatives:** fastembed (Windows Application Control blocks its mmh3 DLL on the dev PC, so it would only run in Docker). torch (about 633 MB installed, and 2-4x slower in week 1).
+- **Why:** It runs natively and in Docker. Pair similarities match torch to within 0.0008 on 300 QQP pairs.
+
+## 2026-12-20: Correctness target confirmed
+
+- **Decision:** The upper bound of the 95% confidence interval on the held-out false-hit rate is at most 5%. Fixed from here on.
+- **Alternative:** 2%, a stronger claim that might leave almost no semantic hits.
+- **Why:** The QQP inspection gave no reason to change it, and it was confirmed before any threshold results existed.
+
+## 2026-12-20: Overhead budget confirmed, and where it is judged
+
+- **Decision:** p95 overhead on a miss is at most 30 ms at 16 concurrent requests. It is judged with the gateway running natively on the dev PC (Ryzen 5 5600X), Redis in Docker, and the 50 ms fake backend. A full Docker Compose run is reported alongside it.
+- **Also required:** Report how many semantic lookups timed out next to the overhead figure. A skipped lookup is fast, so timeouts would otherwise make overhead look better.
+- **Alternative:** Judging it inside Docker Compose, which is closer to what ships but had not been measured.
+- **Why:** The number is unchanged from the proposal. The setup is fixed before the semantic cache exists.
+
+## 2026-12-20: Paid API: Gemini 2.5 Flash-Lite
+
+- **Decision:** Use `gemini-2.5-flash-lite` through Google's OpenAI-compatible endpoint for the final runs. Make one test call first to confirm it accepts temperature 0. The fallback is `gpt-6-luna`.
+- **Alternatives:** `gpt-6-luna` accepts temperature only with `reasoning_effort: "none"`, a field the boundary doesn't recognize, so it would need a schema and cache key change. `gpt-4.1-mini` shuts down on January 14, 2027.
+- **Why:** Thinking is off by default, so requests should be cacheable without changing the boundary. It is also the cheapest of the three: $0.10 input and $0.40 output per 1M tokens (checked December 20, 2026; recheck before the final runs).
+- **Tradeoff:** The endpoint is in beta, and Google points new projects to newer models.

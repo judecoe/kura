@@ -1,5 +1,7 @@
 # Week 1 baseline measurements
 
+> **These runs were on a Mac.** Development moved to a Windows PC (Ryzen 5 5600X) on December 20, 2026. Don't compare these numbers with later runs. The conclusion in section 2 that bge-small misses the budget has also been revised: it came from callers that did nothing but embed. See "Embedding model" in [decisions.md](decisions.md).
+
 Both runs are on the dev machine (macOS 14.6.1, Apple Silicon, 8 cores: 6 performance and 2 efficiency, Python 3.13.2), with fixed seeds. Raw data and metadata are in `bench/results/`.
 
 ## 1. Gateway overhead on a miss, before semantic caching

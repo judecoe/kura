@@ -21,8 +21,6 @@ import argparse
 import asyncio
 import gzip
 import json
-import os
-import platform
 import subprocess
 import sys
 import time
@@ -36,7 +34,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from kura.benchmarking import latency_summary
+from kura.benchmarking import latency_summary, machine_info
 from kura.datasets.qqp import read_labeled_pairs, sample_questions, verify_checksum
 
 SEED = 20261212
@@ -243,12 +241,7 @@ def main(argv: list[str] | None = None) -> int:
             "onnx_stack": dist_size_mb(["onnxruntime", "fastembed", "tokenizers"]),
         },
         "git": git,
-        "machine": {
-            "platform": platform.platform(),
-            "machine": platform.machine(),
-            "cpu_count": os.cpu_count(),
-            "python": platform.python_version(),
-        },
+        "machine": machine_info(),
         "packages": {
             p: version(p)
             for p in (

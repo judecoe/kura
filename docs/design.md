@@ -21,8 +21,8 @@ Teams calling LLM APIs pay for, and wait on, many requests that are paraphrases 
 
 **Non-functional (targets fixed before benchmarking; never loosened after seeing results)**
 
-- Correctness: at the shipped threshold, the upper bound of the 95% confidence interval on the held-out false-hit rate is at most 5% (proposed; confirm after inspecting QQP in week 1)
-- Overhead: p95 gateway overhead on a cache miss is at most 30 ms at 16 concurrent requests on the dev machine (proposed; confirm after the first baseline measurement)
+- Correctness: at the shipped threshold, the upper bound of the 95% confidence interval on the held-out false-hit rate is at most 5% (confirmed December 20, 2026)
+- Overhead: p95 gateway overhead on a cache miss is at most 30 ms at 16 concurrent requests on the dev machine (confirmed December 20, 2026; measurement setup in docs/decisions.md)
 - Availability: cache failures never fail a request (fail open)
 - Memory: the semantic index has a fixed capacity and never grows unbounded
 
@@ -136,8 +136,10 @@ Public GitHub repo that runs with one Docker Compose command; the tuning tool; b
 - Local inference reported as resource use, never dollar savings.
 - Automated grader deferred to v1.5.
 
-## Open questions (decide in week 1)
+## Week 1 questions (closed)
 
-1. Embedding model. Proposed: bge-small-en-v1.5, with all-MiniLM-L6-v2 as the fallback if latency misses the budget.
-2. Correctness target and overhead budget: confirm or adjust the proposed values above before any benchmark runs.
-3. Which paid API and model for final runs?
+All week 1 questions were closed on December 20, 2026. Reasoning is in docs/decisions.md.
+
+1. Embedding model: bge-small-en-v1.5, with all-MiniLM-L6-v2 as the fallback if the gateway misses the overhead budget.
+2. Correctness target and overhead budget: confirmed as proposed.
+3. Paid API for final runs: Gemini 2.5 Flash-Lite, once a test call confirms it accepts temperature 0.

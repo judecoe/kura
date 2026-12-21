@@ -10,8 +10,13 @@ is not the p95 of the differences.
 
 from __future__ import annotations
 
+import os
+import platform
+import subprocess
+import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from kura.stats import percentile
@@ -39,6 +44,39 @@ def latency_summary(values_ms: Sequence[float]) -> dict[str, float]:
         raise ValueError("no latencies to summarize")
     pcts = {f"p{p}": round(percentile(values_ms, p), 3) for p in PERCENTILES}
     return {**pcts, "mean": round(sum(values_ms) / len(values_ms), 3), "n": len(values_ms)}
+
+
+def cpu_model() -> str:
+    """The CPU's marketing name, or "unknown". `platform.machine()` only says
+    "AMD64" or "arm64", which doesn't identify the machine a result came from."""
+    try:
+        if sys.platform == "win32":
+            import winreg
+
+            path = r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as reg:
+                name = str(winreg.QueryValueEx(reg, "ProcessorNameString")[0])
+        elif sys.platform == "darwin":
+            cmd = ["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"]
+            name = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout  # noqa: S603
+        else:
+            lines = Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines()
+            name = next(ln.split(":", 1)[1] for ln in lines if ln.startswith("model name"))
+    except (OSError, subprocess.SubprocessError, StopIteration):
+        return "unknown"
+    return name.strip() or "unknown"
+
+
+def machine_info() -> dict[str, Any]:
+    """Machine fields for every benchmark's meta.json. Latency results are only
+    comparable between runs where these match. No hostname: results are public."""
+    return {
+        "cpu": cpu_model(),
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "cpu_count": os.cpu_count(),
+        "python": platform.python_version(),
+    }
 
 
 def _percentiles(values: Sequence[float]) -> dict[str, float] | None:
