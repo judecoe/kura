@@ -3,7 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from kura.benchmarking import Sample, cpu_model, latency_summary, machine_info, summarize
+from kura.benchmarking import (
+    Sample,
+    cpu_model,
+    latency_summary,
+    machine_info,
+    require_all_misses,
+    summarize,
+)
 
 
 def _direct(c: int, ms: float, status: int = 200) -> Sample:
@@ -80,3 +87,12 @@ def test_cache_errors_are_reported_next_to_overhead() -> None:
     timed_out = Sample("gateway", 1, 52.0, 200, "r", 1.0, "miss", ("exact_get:TimeoutError",))
     [row] = summarize([_gateway(1, 52.0, overhead=1.0), timed_out], {})
     assert row["cache_errors"] == {"exact_get:TimeoutError": 1}
+
+
+def test_a_miss_benchmark_rejects_hits() -> None:
+    miss, hit = _gateway(1, 52.0, 1.0), _gateway(1, 2.0, 1.0, outcome="exact_hit")
+    require_all_misses([_direct(1, 50.0), miss])
+    with pytest.raises(ValueError, match="exact_hit"):
+        require_all_misses([miss, hit])
+    with pytest.raises(ValueError, match="only cache misses"):
+        require_all_misses([_direct(1, 50.0)])  # no gateway samples at all

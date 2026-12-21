@@ -36,7 +36,7 @@ from typing import IO, Any
 
 import httpx
 
-from kura.benchmarking import Arm, Sample, machine_info, summarize
+from kura.benchmarking import Arm, Sample, machine_info, require_all_misses, summarize
 
 SEED = 20261212
 MODEL = "fake-model"
@@ -180,7 +180,9 @@ async def run(args: argparse.Namespace) -> Path:
     gateway_env = {
         "KURA_BACKEND": "local",
         "KURA_LOCAL_BASE_URL": f"http://127.0.0.1:{up_port}/v1",
-        "KURA_MODELS": json.dumps({MODEL: "fake:fake-model@1"}),
+        # A new identity is a new namespace, so entries that an earlier run left in
+        # Redis can't turn this run's misses into hits.
+        "KURA_MODELS": json.dumps({MODEL: f"fake:fake-model@{stamp}"}),
         "KURA_CACHE_MODE": "exact",
         "KURA_BACKEND_TIMEOUT_S": "30",
     }
@@ -253,6 +255,7 @@ async def run(args: argparse.Namespace) -> Path:
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     compress_raw(out)
+    require_all_misses(samples)  # after saving, so a bad run can be inspected
     return out
 
 

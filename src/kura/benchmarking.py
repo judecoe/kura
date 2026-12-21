@@ -131,6 +131,17 @@ def summarize(
     return rows
 
 
+def require_all_misses(samples: Iterable[Sample]) -> None:
+    """Raise ValueError if any successful gateway request wasn't a cache miss.
+
+    Prompts are seeded, so they repeat from run to run, and a cache that outlives
+    a run (Redis) can answer them. Hits are fast, so they'd pass as low overhead.
+    """
+    outcomes = _count(s.outcome for s in samples if s.arm == "gateway" and s.status == 200)
+    if set(outcomes) != {"miss"}:
+        raise ValueError(f"expected only cache misses, got {outcomes}")
+
+
 def _count(values: Iterable[str | None]) -> dict[str, int]:
     counts: dict[str, int] = {}
     for v in values:
