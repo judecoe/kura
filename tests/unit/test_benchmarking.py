@@ -1,6 +1,16 @@
+import sys
+from pathlib import Path
+
 import pytest
 
-from kura.benchmarking import Sample, latency_summary, summarize
+from kura.benchmarking import (
+    Sample,
+    cpu_model,
+    latency_summary,
+    machine_info,
+    require_all_misses,
+    summarize,
+)
 
 
 def _direct(c: int, ms: float, status: int = 200) -> Sample:
@@ -54,3 +64,35 @@ def test_latency_summary() -> None:
 def test_latency_summary_rejects_empty() -> None:
     with pytest.raises(ValueError, match="no latencies"):
         latency_summary([])
+
+
+def test_machine_info_identifies_the_cpu() -> None:
+    info = machine_info()
+    assert set(info) == {"cpu", "platform", "machine", "cpu_count", "python"}
+    assert info["cpu"] == cpu_model()
+    assert info["cpu"]
+
+
+def test_cpu_model_is_unknown_when_it_cannot_be_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    def unreadable(*_: object, **__: object) -> str:
+        raise OSError
+
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    assert cpu_model() == "unknown"
+
+
+def test_cache_errors_are_reported_next_to_overhead() -> None:
+    timed_out = Sample("gateway", 1, 52.0, 200, "r", 1.0, "miss", ("exact_get:TimeoutError",))
+    [row] = summarize([_gateway(1, 52.0, overhead=1.0), timed_out], {})
+    assert row["cache_errors"] == {"exact_get:TimeoutError": 1}
+
+
+def test_a_miss_benchmark_rejects_hits() -> None:
+    miss, hit = _gateway(1, 52.0, 1.0), _gateway(1, 2.0, 1.0, outcome="exact_hit")
+    require_all_misses([_direct(1, 50.0), miss])
+    with pytest.raises(ValueError, match="exact_hit"):
+        require_all_misses([miss, hit])
+    with pytest.raises(ValueError, match="only cache misses"):
+        require_all_misses([_direct(1, 50.0)])  # no gateway samples at all

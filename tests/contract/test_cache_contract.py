@@ -1,18 +1,18 @@
 """Behaviour every Cache implementation must have.
 
-Week 2 adds the Redis exact cache and the FAISS semantic cache to IMPLEMENTATIONS.
 Behaviour that legitimately differs (overwrite vs first-wins, near-neighbour
 hits) is tested per implementation, not here.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 
 import pytest
 
 from kura.cache.base import Cache
 from kura.cache.memory import MemoryCache
-from tests.helpers import entry, key, namespace
+from kura.cache.semantic import SemanticCache
+from tests.helpers import FakeEmbedder, entry, key, namespace, redis_cache
 
 
 class FakeClock:
@@ -23,7 +23,7 @@ class FakeClock:
         return self.now
 
 
-async def _no_settle() -> None:
+async def _noop() -> None:
     return None
 
 
@@ -31,22 +31,39 @@ async def _no_settle() -> None:
 class Harness:
     cache: Cache
     clock: FakeClock
-    settle: Callable[[], Awaitable[None]]  # wait until queued writes are visible
+    settle: Callable[[], Awaitable[None]] = _noop  # wait until queued writes are visible
+    close: Callable[[], Awaitable[None]] = _noop
 
 
-def memory(clock: FakeClock) -> Harness:
-    return Harness(MemoryCache(capacity=100, clock=clock), clock, _no_settle)
+def memory(clock: FakeClock, _redis_url: str) -> Harness:
+    return Harness(MemoryCache(capacity=100, clock=clock), clock)
 
 
-IMPLEMENTATIONS = [pytest.param(memory, id="memory")]
+def redis(clock: FakeClock, redis_url: str) -> Harness:
+    cache = redis_cache(redis_url, clock=clock)
+    return Harness(cache, clock, close=cache.aclose)
+
+
+def semantic(clock: FakeClock, _redis_url: str) -> Harness:
+    cache = SemanticCache(FakeEmbedder(), threshold=0.9, capacity=100, clock=clock)
+    return Harness(cache, clock, close=cache.aclose)
+
+
+IMPLEMENTATIONS = [
+    pytest.param(memory, id="memory"),
+    pytest.param(redis, id="redis"),
+    pytest.param(semantic, id="semantic"),
+]
 
 pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture(params=IMPLEMENTATIONS)
-def h(request: pytest.FixtureRequest) -> Harness:
-    factory: Callable[[FakeClock], Harness] = request.param
-    return factory(FakeClock())
+async def h(request: pytest.FixtureRequest, redis_url: str) -> AsyncIterator[Harness]:
+    factory: Callable[[FakeClock, str], Harness] = request.param
+    harness = factory(FakeClock(), redis_url)
+    yield harness
+    await harness.close()
 
 
 async def test_empty_cache_misses(h: Harness) -> None:

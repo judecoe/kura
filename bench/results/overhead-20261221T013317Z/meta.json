@@ -1,0 +1,47 @@
+{
+  "benchmark": "overhead",
+  "started_utc": "20261221T013317Z",
+  "seed": 20261212,
+  "upstream_delay_ms": 50.0,
+  "levels": [
+    4,
+    16
+  ],
+  "requests_per_level": {
+    "4": 1000,
+    "16": 2000
+  },
+  "warmup_requests_per_arm": 200,
+  "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
+  "gateway": {
+    "cache_mode": "exact (redis)",
+    "workers": 1,
+    "KURA_BACKEND": "local",
+    "KURA_LOCAL_BASE_URL": "http://127.0.0.1:57699/v1",
+    "KURA_MODELS": "{\"fake-model\": \"fake:fake-model@20261221T013317Z\"}",
+    "KURA_CACHE_MODE": "exact",
+    "KURA_BACKEND_TIMEOUT_S": "30",
+    "KURA_REDIS_URL": "redis://127.0.0.1:6379/0"
+  },
+  "cache_failures_logged": 1,
+  "git": {
+    "commit": "cd068ca6b6d1e63a28adf54aeecbb5d10b62f7af",
+    "dirty": false
+  },
+  "machine": {
+    "cpu": "AMD Ryzen 5 5600X 6-Core Processor",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "machine": "AMD64",
+    "cpu_count": 12,
+    "python": "3.13.18"
+  },
+  "packages": {
+    "fastapi": "0.168.0",
+    "starlette": "1.10.0",
+    "uvicorn": "0.56.0",
+    "httpx": "0.29.0",
+    "pydantic": "2.14.4",
+    "redis": "8.2.1"
+  },
+  "notes": "Client, gateway and upstream share one machine. overhead_ms is timed in-app by RequestLogMiddleware (request entry to last response byte handed to the server) minus backend time; it excludes uvicorn HTTP parsing, socket I/O and the log write itself. client_percentile_difference_ms includes them."
+}

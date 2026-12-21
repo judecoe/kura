@@ -1,0 +1,80 @@
+[
+  {
+    "concurrency": 4,
+    "direct": {
+      "requests": 1000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 63.718,
+        "p95": 76.139,
+        "p99": 78.34
+      },
+      "throughput_rps": 61.3
+    },
+    "gateway": {
+      "requests": 1000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 73.625,
+        "p95": 84.704,
+        "p99": 88.364
+      },
+      "throughput_rps": 54.3
+    },
+    "overhead_ms": {
+      "p50": 2.476,
+      "p95": 6.238,
+      "p99": 6.99
+    },
+    "overhead_samples": 1000,
+    "gateway_outcomes": {
+      "miss": 1000
+    },
+    "cache_errors": {},
+    "client_percentile_difference_ms": {
+      "p50": 9.907,
+      "p95": 8.565,
+      "p99": 10.024
+    }
+  },
+  {
+    "concurrency": 16,
+    "direct": {
+      "requests": 2000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 70.628,
+        "p95": 120.354,
+        "p99": 147.554
+      },
+      "throughput_rps": 209.2
+    },
+    "gateway": {
+      "requests": 2000,
+      "errors": 0,
+      "latency_ms": {
+        "p50": 102.554,
+        "p95": 184.026,
+        "p99": 241.907
+      },
+      "throughput_rps": 142.5
+    },
+    "overhead_ms": {
+      "p50": 8.163,
+      "p95": 11.991,
+      "p99": 13.563
+    },
+    "overhead_samples": 2000,
+    "gateway_outcomes": {
+      "miss": 2000
+    },
+    "cache_errors": {
+      "exact_get:TimeoutError": 1
+    },
+    "client_percentile_difference_ms": {
+      "p50": 31.926,
+      "p95": 63.672,
+      "p99": 94.353
+    }
+  }
+]

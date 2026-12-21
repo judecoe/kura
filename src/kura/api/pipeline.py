@@ -1,8 +1,7 @@
 """The request lifecycle, independent of HTTP.
 
-Week 1 lifecycle: boundary check -> exact lookup -> backend -> return, then a
-background write to the exact cache. Coalescing and the semantic lookup slot
-in between the exact lookup and the backend in week 2.
+Boundary check -> exact lookup -> semantic lookup -> backend -> return, then
+background writes to both caches. Coalescing will go between the two lookups.
 
 Fail-open: every cache operation runs through `_guarded`, which applies a time
 limit and turns any exception into "no result" plus a log entry. A cache fault
@@ -35,7 +34,7 @@ class Outcome(StrEnum):
 
     BYPASS = "bypass"
     EXACT_HIT = "exact_hit"
-    SEMANTIC_HIT = "semantic_hit"  # week 2
+    SEMANTIC_HIT = "semantic_hit"
     COALESCED = "coalesced"  # week 2
     MISS = "miss"
     REJECTED = "rejected"  # invalid request; never reached the cache or backend
@@ -52,7 +51,7 @@ class RequestLog:
     bypass_reason: BypassReason | None = None
     bypass_detail: str | None = None
     namespace: str | None = None  # first 12 hex chars of the namespace digest
-    similarity: float | None = None
+    similarity: float | None = None  # best semantic score, logged on misses too
     status: int = 200
     error: str | None = None
     cache_errors: list[str] = field(default_factory=list)
@@ -95,15 +94,19 @@ class Gateway:
         *,
         backend: Backend,
         exact_cache: Cache | None,
+        semantic_cache: Cache | None = None,
         ttl_s: float,
         cache_timeout_s: float,
+        semantic_timeout_s: float = 0.100,
         max_pending_writes: int,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._backend = backend
         self._exact = exact_cache
+        self._semantic = semantic_cache
         self._ttl_s = ttl_s
         self._cache_timeout_s = cache_timeout_s
+        self._semantic_timeout_s = semantic_timeout_s
         self._max_pending_writes = max_pending_writes
         self._clock = clock
         self._pending: set[asyncio.Task[None]] = set()
@@ -158,15 +161,38 @@ class Gateway:
         self, request: ChatCompletionRequest, key: CacheKey, exact: Cache, log: RequestLog
     ) -> GatewayResult:
         log.namespace = key.namespace.digest()[:12]
-        lookup = await self._guarded("exact_get", lambda: exact.get(key), log)
+        lookup = await self._guarded(
+            "exact_get", lambda: exact.get(key), self._cache_timeout_s, log
+        )
         if lookup is not None and lookup.entry is not None:
             log.outcome = Outcome.EXACT_HIT
             self._record_usage(lookup.entry.response, log)
             return GatewayResult(self._fresh_copy(lookup.entry.response), Outcome.EXACT_HIT)
 
+        semantic = self._semantic
+        near = None
+        if semantic is not None:
+            near = await self._guarded(
+                "semantic_get", lambda: semantic.get(key), self._semantic_timeout_s, log
+            )
+        if near is not None:
+            log.similarity = near.score
+            if near.entry is not None:
+                # Not copied to the exact cache: that would turn one possibly wrong
+                # match into an exact hit, which the similarity log can't show.
+                log.outcome = Outcome.SEMANTIC_HIT
+                self._record_usage(near.entry.response, log)
+                response = self._fresh_copy(near.entry.response)
+                return GatewayResult(response, Outcome.SEMANTIC_HIT, near.score)
+
         log.outcome = Outcome.MISS
         response = await self._call_backend(request, log)
-        self._schedule_write(key, response, log)
+        writes = [("exact_put", exact, self._cache_timeout_s)]
+        # If the lookup just failed, a write would need the same broken or
+        # overloaded embedder, so skip it.
+        if semantic is not None and near is not None:
+            writes.append(("semantic_put", semantic, self._semantic_timeout_s))
+        self._schedule_writes(writes, key, response, log)
         return GatewayResult(response, Outcome.MISS)
 
     async def _call_backend(
@@ -185,7 +211,7 @@ class Gateway:
         return response
 
     async def _guarded[T](
-        self, stage: str, op: Callable[[], Awaitable[T]], log: RequestLog | None
+        self, stage: str, op: Callable[[], Awaitable[T]], timeout_s: float, log: RequestLog | None
     ) -> T | None:
         """Run a cache operation under the time limit. Any failure returns None.
 
@@ -195,7 +221,7 @@ class Gateway:
         """
         t = time.perf_counter()
         try:
-            async with asyncio.timeout(self._cache_timeout_s):
+            async with asyncio.timeout(timeout_s):
                 return await op()
         except Exception as exc:
             failure = f"{stage}:{type(exc).__name__}"
@@ -210,25 +236,29 @@ class Gateway:
             if log is not None:
                 log.stages_ms[stage] = _ms_since(t)
 
-    def _schedule_write(
-        self, key: CacheKey, response: ChatCompletionResponse, log: RequestLog
+    def _schedule_writes(
+        self,
+        writes: list[tuple[str, Cache, float]],  # stage, cache, time limit
+        key: CacheKey,
+        response: ChatCompletionResponse,
+        log: RequestLog,
     ) -> None:
-        """Write to the cache after the response is returned, off the request's
-        critical path. Bounded: if too many writes are in flight, drop this one."""
-        if self._exact is None:
-            return
-        if len(self._pending) >= self._max_pending_writes:
-            log.cache_errors.append("exact_put:queue_full")
-            return
+        """Write to the caches after the response is returned, off the request's
+        critical path. Bounded: if too many writes are in flight, drop the rest."""
         now = self._clock()
         entry = CacheEntry(response, key.prompt, now, now + self._ttl_s)
-        exact = self._exact
-        task = asyncio.create_task(self._write(lambda: exact.put(key, entry)))
-        self._pending.add(task)
-        task.add_done_callback(self._pending.discard)
+        for stage, cache, timeout_s in writes:
+            if len(self._pending) >= self._max_pending_writes:
+                log.cache_errors.append(f"{stage}:queue_full")
+                continue
+            task = asyncio.create_task(self._write(stage, cache, timeout_s, key, entry))
+            self._pending.add(task)
+            task.add_done_callback(self._pending.discard)
 
-    async def _write(self, op: Callable[[], Awaitable[None]]) -> None:
-        await self._guarded("exact_put", op, log=None)
+    async def _write(
+        self, stage: str, cache: Cache, timeout_s: float, key: CacheKey, entry: CacheEntry
+    ) -> None:
+        await self._guarded(stage, lambda: cache.put(key, entry), timeout_s, log=None)
 
     async def drain(self) -> None:
         """Wait for in-flight cache writes (shutdown and tests)."""

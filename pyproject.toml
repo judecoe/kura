@@ -5,10 +5,19 @@ description = "An LLM gateway with a semantic cache, and a tool for choosing a s
 authors = [{ name = "Jude Gilligan" }]
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "faiss-cpu>=1.16.1",
     "fastapi>=0.168.0",
     "httpx>=0.29.0",
+    "huggingface-hub>=2.8.0",
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
+    "redis>=8.2.1",
+    # Not imported by Kura. httpcore retries this import on every request if it is
+    # missing, which costs about 5 ms of CPU each on Windows.
+    "sniffio>=1.3.1",
+    "tokenizers>=1.0.0",
     "uvicorn>=0.56.0",
 ]
 
@@ -19,13 +28,8 @@ kura = "kura.cli:main"
 dev = [
     "anyio>=4.16.0",
     "mypy>=2.4.1",
-    "numpy>=2.5.5",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
-]
-embed-bench = [
-    "fastembed>=0.9.1",
-    "sentence-transformers>=6.3.0",
 ]
 
 [build-system]
@@ -76,8 +80,6 @@ init_forbid_extra = true
 init_typed = true
 warn_required_dynamic_aliases = true
 
-# The embedding runtimes live in the optional `embed-bench` group until one is
-# chosen; `make check` must pass without them installed.
 [[tool.mypy.overrides]]
-module = ["fastembed.*", "sentence_transformers.*", "onnxruntime.*", "torch.*"]
+module = ["onnxruntime.*"]
 ignore_missing_imports = true

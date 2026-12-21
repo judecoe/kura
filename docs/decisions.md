@@ -137,3 +137,113 @@ One entry per decision: what was decided, what else was considered, and why. New
 
 - **Decision:** Disable ruff S311 project-wide.
 - **Why:** Seeded RNGs exist for reproducible splits and benchmarks and are never used for anything security-related.
+
+## 2026-12-20: Embedding model: bge-small-en-v1.5, MiniLM as the fallback
+
+- **Decision:** Use bge-small-en-v1.5. Switch to all-MiniLM-L6-v2 only if the real gateway misses the overhead budget with bge-small.
+- **Alternative:** MiniLM now, as the week 1 numbers suggested.
+- **Why:**
+  - The week 1 test had 16 callers that only embedded. The budget is about 16 concurrent requests, which also wait on a backend. With the overhead benchmark's 50 ms backend wait, embedding p95 on the PC was about 20 ms for bge-small and 16 ms for MiniLM (embedding only: 42-45 ms and 20-21 ms).
+  - MiniLM's model card lists 103,663 Quora question triplets as training data, so a false-hit rate measured on QQP could look better than it is. bge-small's card doesn't mention QQP training, which doesn't rule it out. The write-up must say so.
+- **Status of the numbers:** Exploratory, embedding alone, not kept as raw results. The committed step 2 benchmark decides whether the fallback applies.
+
+## 2026-12-20: Embedding runtime: onnxruntime directly
+
+- **Decision:** Run the ONNX model with onnxruntime and tokenizers, and download it with huggingface-hub. We own the tokenizing and pooling code.
+- **Alternatives:** fastembed (Windows Application Control blocks its mmh3 DLL on the dev PC, so it would only run in Docker). torch (about 633 MB installed, and 2-4x slower in week 1).
+- **Why:** It runs natively and in Docker. Pair similarities match torch to within 0.0008 on 300 QQP pairs.
+
+## 2026-12-20: Correctness target confirmed
+
+- **Decision:** The upper bound of the 95% confidence interval on the held-out false-hit rate is at most 5%. Fixed from here on.
+- **Alternative:** 2%, a stronger claim that might leave almost no semantic hits.
+- **Why:** The QQP inspection gave no reason to change it, and it was confirmed before any threshold results existed.
+
+## 2026-12-20: Overhead budget confirmed, and where it is judged
+
+- **Decision:** p95 overhead on a miss is at most 30 ms at 16 concurrent requests. It is judged with the gateway running natively on the dev PC (Ryzen 5 5600X), Redis in Docker, and the 50 ms fake backend. A full Docker Compose run is reported alongside it.
+- **Also required:** Report how many semantic lookups timed out next to the overhead figure. A skipped lookup is fast, so timeouts would otherwise make overhead look better.
+- **Alternative:** Judging it inside Docker Compose, which is closer to what ships but had not been measured.
+- **Why:** The number is unchanged from the proposal. The setup is fixed before the semantic cache exists.
+
+## 2026-12-20: Paid API: Gemini 2.5 Flash-Lite
+
+- **Decision:** Use `gemini-2.5-flash-lite` through Google's OpenAI-compatible endpoint for the final runs. Make one test call first to confirm it accepts temperature 0. The fallback is `gpt-6-luna`.
+- **Alternatives:** `gpt-6-luna` accepts temperature only with `reasoning_effort: "none"`, a field the boundary doesn't recognize, so it would need a schema and cache key change. `gpt-4.1-mini` shuts down on January 14, 2027.
+- **Why:** Thinking is off by default, so requests should be cacheable without changing the boundary. It is also the cheapest of the three: $0.10 input and $0.40 output per 1M tokens (checked December 20, 2026; recheck before the final runs).
+- **Tradeoff:** The endpoint is in beta, and Google points new projects to newer models.
+
+## 2026-12-20: Redis exact-match cache
+
+- **Decision:**
+  - `KURA_REDIS_URL` turns Redis on. Without it, the exact cache stays in memory.
+  - The gateway starts even if Redis is down.
+  - No client retries, and no optional handshake messages (RESP3 `HELLO`, client info).
+  - Redis bounds memory itself (`maxmemory` with `allkeys-lru`) and deletes entries at their TTL. `get` also checks `expires_at`, so the gateway's clock decides.
+  - A stored value that can't be read raises CacheError instead of counting as a miss, so it is logged. The next write replaces it.
+- **Alternatives:** redis-py's default retries and handshake. Evicting from the client.
+- **Why:** Everything has to fit in the 10 ms cache limit. On the dev PC, 16 first connections at once took up to 16 ms with the default handshake and 7 ms without it. A retry would spend the limit on a server that just failed.
+- **Windows:** Use `127.0.0.1`, not `localhost`. `localhost` tries IPv6 first and took about 2 s to connect, so every lookup would time out.
+
+## 2026-12-20: Tests need a real Redis
+
+- **Decision:** The suite runs against the Redis in compose.yaml (`make redis`) and fails if it isn't running. Each test uses a random key prefix, so nothing is flushed.
+- **Alternatives:** fakeredis. Skipping when Redis is missing.
+- **Why:** The bugs that matter here are in timeouts, cancellation and connection reuse, which an imitation wouldn't show. One test cancels a lookup partway through and checks that the late reply never reaches the next request. A skip could pass unnoticed.
+
+## 2026-12-20: Depend on sniffio
+
+- **Decision:** Add sniffio as a runtime dependency, although Kura never imports it.
+- **Alternative:** Marking the module as missing in `sys.modules` ourselves. That needs no dependency, but it is a hack that could confuse other libraries.
+- **Why:** httpcore (inside httpx) tries `import sniffio` several times per request and carries on without it. Python doesn't cache failed imports, so each try searched the disk again. That cost about 5 ms of CPU per request on the dev PC and kept the event loop about 97% busy. A test checks that a warm backend call looks for no modules at all.
+
+## 2026-12-20: One thread owns the semantic index
+
+- **Decision:** A single thread does every index search, insert and removal.
+- **Alternative:** Searches on several threads and one writer, kept apart by a lock (the approved plan).
+- **Why:** FAISS can't be read while it is being changed. With one owner that can't happen, so there is no lock to get wrong. Searching is far quicker than embedding, so this thread isn't the bottleneck. Step 4 measures that at full capacity.
+
+## 2026-12-20: Prompts the model can't fully read skip the semantic cache
+
+- **Decision:** A prompt never hits and is never stored if it is longer than the model reads (256 tokens for MiniLM, 512 for bge-small) or has a character the model doesn't know.
+- **Alternative:** Cutting off long prompts, as sentence-transformers and fastembed do.
+- **Why:** The model turns everything it can't read into nothing, or into one shared token. Two long prompts that differ only at the end scored 1.000000, and so did two prompts that differed only by emoji. No threshold can separate those.
+- **Known gap:** Prompts that differ only in case, accents or spacing also score 1.0 ("polish" and "Polish", "resume" and "résumé", differently indented Python). Most such pairs do mean the same thing, so these still hit. This belongs in the write-up's limitations.
+
+## 2026-12-20: Semantic cache behavior
+
+- **Decision:**
+  - The threshold has no default. Semantic mode won't start without one.
+  - Capacity counts entries across all namespaces, and a namespace's index is deleted when it becomes empty. Until eviction arrives in step 4, a full index skips new entries.
+  - An expired entry never hides a live one behind it, and never blocks a near-duplicate from being stored.
+  - Semantic hits are not copied to the exact cache.
+  - Semantic lookups have their own 100 ms limit. If a lookup fails, the write after it is skipped too.
+  - The embedding model is loaded at startup, and the gateway won't start if it can't be. Redis being down doesn't stop startup.
+- **Alternatives:** A default threshold. Copying semantic hits to the exact cache, which would turn a possibly wrong match into an exact hit with no similarity score in the log.
+- **Why:** A guessed threshold silently serves wrong answers. A write after a failed lookup would need the same broken or overloaded embedder. A missing model is a setup mistake that won't fix itself, while Redis can come back.
+
+## 2026-12-20: Drop torch and fastembed
+
+- **Decision:** Remove the `embed-bench` dependency group. Tests compare our similarity scores with reference values computed once from the original PyTorch models.
+- **Why:** The runtime comparison is settled, and the group installed more than 600 MB. The week 1 results and the script that produced them are still in git history.
+
+## 2026-12-20: The fallback applies: MiniLM becomes the default model
+
+- **Decision:** Switch the default to all-MiniLM-L6-v2. bge-small stays available through `KURA_EMBED_MODEL`.
+- **How it was decided:** The rule was set before these runs: three runs per model at 16 concurrent requests, pooled, same setup, and the pooled p95 has to be at most 30 ms.
+
+  | Model | p95 of each run | Pooled p95 | Semantic timeouts |
+  |---|---|---|---|
+  | bge-small-en-v1.5 | 50.6, 37.1, 31.0 ms | 38.5 ms (missed) | 12 of 6,000 |
+  | all-MiniLM-L6-v2 | 28.3, 28.9, 29.3 ms | 28.8 ms (met) | 0 of 6,000 |
+
+- **Why the earlier estimate was wrong:** It measured embedding alone at about 20 ms p95 for bge-small. In the real gateway, embedding shares the CPU with the event loop, the benchmark client and the fake backend.
+- **Cost, for the write-up:** MiniLM was trained on Quora question pairs, so its false-hit rate on QQP may look better than it would on other traffic. The hand-checked sample is also drawn from QQP, so it doesn't fix this. The adversarial pairs are the only check that doesn't come from QQP.
+- **Thin margin:** 1.2 ms under the budget, with a nearly empty index. Coalescing, eviction and a full index still have to fit.
+
+## 2026-12-20: Embedding threads sized to physical cores
+
+- **Decision:** 2 workers with 3 threads each (6 physical cores), and idle threads sleep instead of spinning.
+- **Alternatives:** 4 workers with onnxruntime's default of one thread per core each: p95 overhead was 83.8 ms with bge-small. One worker: requests queued behind each other (64 ms or more). 4 or 8 workers with one thread each: 42-44 ms. The last three figures come from exploratory runs that were not kept.
+- **Why:** With more busy threads than cores, embeddings slow down each other and the event loop.
+- **Caveat:** The setup was tuned with bge-small, then used unchanged for both models.

@@ -12,13 +12,15 @@ Tooling: uv (deps, Python 3.13), ruff (lint + format), mypy --strict, pytest.
 
 - Install: `make install` (`uv sync`)
 - Full check (run before every commit): `make check` (lint + type check + tests)
+- Start Redis (tests need it; requires Docker): `make redis`
 - Test: `make test` (`uv run pytest`); one file: `uv run pytest tests/unit/test_boundary.py`
 - Lint: `make lint`; auto-fix and format: `make format`
 - Type check: `make typecheck` (`uv run mypy`)
 - Run the gateway: `uv run uvicorn kura.api.app:create_app --factory` (see `src/kura/config.py` for `KURA_*` env vars)
 - Inspect QQP: `uv run python scripts/inspect_qqp.py`
 - Baseline overhead benchmark: `uv run python bench/overhead.py` (raw results go to `bench/results/`)
-- Embedding latency benchmark: `uv sync --group embed-bench` then `uv run --group embed-bench python bench/embedding.py`
+- Overhead with the semantic cache (the budget's setup): `uv run python bench/overhead.py --semantic --redis-url redis://127.0.0.1:6379/0`
+- Embedding latency benchmark: `uv run python bench/embedding.py` (needs the QQP zip in `data/qqp/`)
 
 ## Hard rules
 
