@@ -140,6 +140,6 @@ Public GitHub repo that runs with one Docker Compose command; the tuning tool; b
 
 All week 1 questions were closed on December 20, 2026. Reasoning is in docs/decisions.md.
 
-1. Embedding model: bge-small-en-v1.5, with all-MiniLM-L6-v2 as the fallback if the gateway misses the overhead budget.
+1. Embedding model: all-MiniLM-L6-v2. The first choice, bge-small-en-v1.5, missed the overhead budget in the step 2 benchmark.
 2. Correctness target and overhead budget: confirmed as proposed.
 3. Paid API for final runs: Gemini 2.5 Flash-Lite, once a test call confirms it accepts temperature 0.

@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     semantic_capacity: int = Field(default=10_000, ge=1)  # entries across all namespaces
     # Its own limit, because embedding takes longer than a Redis lookup.
     semantic_timeout_s: float = Field(default=0.100, gt=0)
-    embed_model: ModelName = "bge-small-en-v1.5"
+    embed_model: ModelName = "all-MiniLM-L6-v2"
     # Prompts embedded at once, and threads per embedding. Keep the product at or
     # below the number of physical cores: the defaults suit 6. Going over it made
     # p95 overhead two to three times worse.

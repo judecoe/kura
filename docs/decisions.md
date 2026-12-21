@@ -205,7 +205,7 @@ One entry per decision: what was decided, what else was considered, and why. New
 
 ## 2026-12-20: Prompts the model can't fully read skip the semantic cache
 
-- **Decision:** A prompt never hits and is never stored if it is longer than the model reads (512 tokens for bge-small) or has a character the model doesn't know.
+- **Decision:** A prompt never hits and is never stored if it is longer than the model reads (256 tokens for MiniLM, 512 for bge-small) or has a character the model doesn't know.
 - **Alternative:** Cutting off long prompts, as sentence-transformers and fastembed do.
 - **Why:** The model turns everything it can't read into nothing, or into one shared token. Two long prompts that differ only at the end scored 1.000000, and so did two prompts that differed only by emoji. No threshold can separate those.
 - **Known gap:** Prompts that differ only in case, accents or spacing also score 1.0 ("polish" and "Polish", "resume" and "résumé", differently indented Python). Most such pairs do mean the same thing, so these still hit. This belongs in the write-up's limitations.
@@ -226,3 +226,24 @@ One entry per decision: what was decided, what else was considered, and why. New
 
 - **Decision:** Remove the `embed-bench` dependency group. Tests compare our similarity scores with reference values computed once from the original PyTorch models.
 - **Why:** The runtime comparison is settled, and the group installed more than 600 MB. The week 1 results and the script that produced them are still in git history.
+
+## 2026-12-20: The fallback applies: MiniLM becomes the default model
+
+- **Decision:** Switch the default to all-MiniLM-L6-v2. bge-small stays available through `KURA_EMBED_MODEL`.
+- **How it was decided:** The rule was set before these runs: three runs per model at 16 concurrent requests, pooled, same setup, and the pooled p95 has to be at most 30 ms.
+
+  | Model | p95 of each run | Pooled p95 | Semantic timeouts |
+  |---|---|---|---|
+  | bge-small-en-v1.5 | 50.6, 37.1, 31.0 ms | 38.5 ms (missed) | 12 of 6,000 |
+  | all-MiniLM-L6-v2 | 28.3, 28.9, 29.3 ms | 28.8 ms (met) | 0 of 6,000 |
+
+- **Why the earlier estimate was wrong:** It measured embedding alone at about 20 ms p95 for bge-small. In the real gateway, embedding shares the CPU with the event loop, the benchmark client and the fake backend.
+- **Cost, for the write-up:** MiniLM was trained on Quora question pairs, so its false-hit rate on QQP may look better than it would on other traffic. The hand-checked sample is also drawn from QQP, so it doesn't fix this. The adversarial pairs are the only check that doesn't come from QQP.
+- **Thin margin:** 1.2 ms under the budget, with a nearly empty index. Coalescing, eviction and a full index still have to fit.
+
+## 2026-12-20: Embedding threads sized to physical cores
+
+- **Decision:** 2 workers with 3 threads each (6 physical cores), and idle threads sleep instead of spinning.
+- **Alternatives:** 4 workers with onnxruntime's default of one thread per core each: p95 overhead was 83.8 ms with bge-small. One worker: requests queued behind each other (64 ms or more). 4 or 8 workers with one thread each: 42-44 ms. The last three figures come from exploratory runs that were not kept.
+- **Why:** With more busy threads than cores, embeddings slow down each other and the event loop.
+- **Caveat:** The setup was tuned with bge-small, then used unchanged for both models.

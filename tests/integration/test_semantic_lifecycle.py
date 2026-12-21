@@ -114,7 +114,8 @@ def test_semantic_mode_requires_a_threshold() -> None:
 
 async def test_real_model_end_to_end() -> None:
     """Settings alone build the whole thing, and a real paraphrase hits."""
-    settings = Settings(backend="fake", cache_mode="semantic", semantic_threshold=0.85)
+    # The default model scores this paraphrase 0.83 and the unrelated prompt far lower.
+    settings = Settings(backend="fake", cache_mode="semantic", semantic_threshold=0.8)
     app = create_app(settings, backend=FakeBackend())
     outcomes = []
     async with app.router.lifespan_context(app):

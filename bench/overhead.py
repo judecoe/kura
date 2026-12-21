@@ -12,7 +12,7 @@ gateway logs itself (total minus backend time); see kura.benchmarking.
 
 Usage: uv run python bench/overhead.py [--levels 1 4 16] [--delay-ms 50]
            [--redis-url redis://127.0.0.1:6379/0]   (default: in-memory exact cache)
-           [--semantic [--embed-model all-MiniLM-L6-v2]]   (default: exact cache only)
+           [--semantic [--embed-model bge-small-en-v1.5]]   (default: exact cache only)
 Output: bench/results/overhead-<UTC timestamp>/{meta,summary}.json, raw.jsonl, gateway.log
 """
 
@@ -301,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--delay-ms", type=float, default=50.0)
     parser.add_argument("--redis-url", help="use Redis for the exact cache")
     parser.add_argument("--semantic", action="store_true", help="turn on the semantic cache")
-    parser.add_argument("--embed-model", choices=list(MODELS), default="bge-small-en-v1.5")
+    parser.add_argument("--embed-model", choices=list(MODELS), default="all-MiniLM-L6-v2")
     parser.add_argument("--embed-workers", type=int, default=2)
     parser.add_argument("--embed-threads", type=int, default=3)
     parser.add_argument("--out-dir", default="bench/results")

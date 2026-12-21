@@ -60,7 +60,7 @@ MODELS: dict[ModelName, ModelSpec] = {
         max_tokens=512,
         pooling="cls",
     ),
-    # The agreed fallback if bge-small misses the overhead budget.
+    # The default: bge-small missed the overhead budget (docs/decisions.md).
     "all-MiniLM-L6-v2": ModelSpec(
         repo="qdrant/all-MiniLM-L6-v2-onnx",
         revision="d13954661f83248295ba75c1ed411eef3b7b936e",
