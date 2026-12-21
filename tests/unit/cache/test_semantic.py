@@ -278,6 +278,34 @@ async def test_index_failure_raises_cache_error() -> None:
     assert (await cache.get(key("a"))).hit  # still usable afterwards
 
 
+@pytest.mark.parametrize("fault", ["error", "partial"])
+@pytest.mark.parametrize("method", ["add_with_ids", "remove_ids"])
+async def test_failed_index_change_resets_only_that_namespace(
+    method: str, fault: str, index_faults: dict[str, str]
+) -> None:
+    """After a change that failed partway, the index and our records of it may
+    disagree, which would break every later search in the namespace."""
+    cache, _ = make()
+    other = namespace(max_tokens=1)
+    await cache.put(key("a"), entry())
+    await cache.put(key("p1"), entry())
+    await cache.put(key("a", other), entry())
+
+    index_faults[method] = fault
+    with pytest.raises(CacheError, match="injected"):
+        if method == "add_with_ids":
+            await cache.put(key("p2"), entry())
+        else:
+            await cache.invalidate(key("a"))
+    index_faults.clear()
+
+    assert await cache.get(key("a")) == MISS
+    assert (await cache.get(key("a", other))).hit
+    assert len(cache) == 1
+    await cache.put(key("a"), entry("new"))
+    assert (await cache.get(key("a"))).entry == entry("new")
+
+
 @pytest.mark.parametrize(("threshold", "capacity"), [(0.0, 1), (1.1, 1), (0.9, 0)])
 def test_rejects_bad_settings(threshold: float, capacity: int) -> None:
     with pytest.raises(ValueError, match="must be"):

@@ -17,10 +17,12 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import logging
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import faiss
@@ -29,6 +31,8 @@ import numpy as np
 from kura.cache.base import MISS, CacheEntry, CacheError, Lookup
 from kura.embedding import Embedder, Vector
 from kura.keys import CacheKey
+
+logger = logging.getLogger("kura.cache")
 
 RECENT_VECTORS = 1024
 EVICT_FRACTION = 0.01  # of capacity, freed each time the cache fills up
@@ -140,7 +144,8 @@ class SemanticCache:
             index = faiss.IndexIDMap(faiss.IndexFlatIP(self._embedder.dim))
             store = self._stores[namespace] = _Store(index)
         vector_id = next(self._next_id)
-        store.index.add_with_ids(vector[np.newaxis], np.array([vector_id], dtype=np.int64))
+        with self._reset_on_failure(namespace):
+            store.index.add_with_ids(vector[np.newaxis], np.array([vector_id], dtype=np.int64))
         store.entries[vector_id] = entry
         store.ids[digest] = vector_id
         store.digests[vector_id] = digest
@@ -187,7 +192,8 @@ class SemanticCache:
         ids = [store.ids.pop(d) for d in digests if d in store.ids]
         if not ids:
             return 0
-        store.index.remove_ids(faiss.IDSelectorBatch(np.array(ids, dtype=np.int64)))
+        with self._reset_on_failure(namespace):
+            store.index.remove_ids(faiss.IDSelectorBatch(np.array(ids, dtype=np.int64)))
         for vector_id in ids:
             del store.entries[vector_id], store.digests[vector_id], self._recency[vector_id]
         if not store.entries:
@@ -195,6 +201,19 @@ class SemanticCache:
             # different system prompts can't grow this dict without bound.
             del self._stores[namespace]
         return len(ids)
+
+    @contextmanager
+    def _reset_on_failure(self, namespace: str) -> Iterator[None]:
+        """If FAISS fails while changing an index, empty that namespace. The index
+        may no longer match our records of it, and then every later search near the
+        mismatch would fail, or an invalidated entry would still be served."""
+        try:
+            yield
+        except Exception:
+            for vector_id in self._stores.pop(namespace).entries:
+                del self._recency[vector_id]
+            logger.warning("semantic index change failed; namespace %s emptied", namespace[:12])
+            raise
 
 
 async def _as_cache_error[T](what: str, work: Awaitable[T]) -> T:
