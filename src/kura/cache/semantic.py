@@ -5,13 +5,18 @@ namespace's entries. One thread owns every index and does all searches, inserts
 and removals. FAISS can't be read while it is being changed, and with a single
 owner that can't happen, so no locks are needed. A search is far quicker than
 an embedding, so this thread isn't the bottleneck.
+
+Capacity is fixed and shared by all namespaces. A full cache makes room by
+dropping expired entries first, then the least recently used ones. It frees 1% of
+capacity at a time because FAISS shifts the vectors it keeps on every removal
+call: removing 100 entries costs no more than removing one, and one per insert
+would take most of this thread's time under load.
 """
 
 from __future__ import annotations
 
 import asyncio
 import itertools
-import logging
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
@@ -25,9 +30,8 @@ from kura.cache.base import MISS, CacheEntry, CacheError, Lookup
 from kura.embedding import Embedder, Vector
 from kura.keys import CacheKey
 
-logger = logging.getLogger("kura.cache")
-
 RECENT_VECTORS = 1024
+EVICT_FRACTION = 0.01  # of capacity, freed each time the cache fills up
 
 
 @dataclass
@@ -60,6 +64,7 @@ class SemanticCache:
         self._embedder = embedder
         self._threshold = threshold
         self._capacity = capacity
+        self._evict_batch = max(1, int(capacity * EVICT_FRACTION))
         self._clock = clock
         # Vectors from recent lookups, so the write after a miss doesn't embed the
         # same prompt again. Only touched on the event loop.
@@ -68,11 +73,13 @@ class SemanticCache:
         self._thread = ThreadPoolExecutor(1, thread_name_prefix="kura-index")
         self._stores: dict[str, _Store] = {}
         self._next_id = itertools.count()
-        self._size = 0
-        self._warned_full = False
+        # Vector ID -> namespace, least recently used first. An entry is used when it
+        # is stored or answers a lookup. Exact hits don't count: they never get this
+        # far, and telling this thread about each one would slow the fastest path.
+        self._recency: OrderedDict[int, str] = OrderedDict()
 
     def __len__(self) -> int:
-        return self._size
+        return len(self._recency)
 
     async def get(self, key: CacheKey) -> Lookup:
         vector = await _as_cache_error("embed", self._embedder.embed(key.prompt))
@@ -109,27 +116,25 @@ class SemanticCache:
     # ---- index thread only ----
 
     def _search(self, key: CacheKey, vector: Vector) -> Lookup:
-        entry, score = self._nearest(key.namespace.digest(), vector)
-        if entry is None or score is None:
+        nearest = self._nearest(key.namespace.digest(), vector)
+        if nearest is None:
             return MISS
-        return Lookup(entry if score >= self._threshold else None, score)
+        vector_id, entry, score = nearest
+        if score < self._threshold:
+            return Lookup(None, score)
+        self._recency.move_to_end(vector_id)
+        return Lookup(entry, score)
 
     def _insert(self, key: CacheKey, vector: Vector, entry: CacheEntry) -> None:
         if entry.is_expired(self._clock()):
             return
         namespace, digest = key.namespace.digest(), key.exact_digest()
-        nearest, score = self._nearest(namespace, vector)
-        if nearest is not None and score is not None and score >= self._threshold:
+        nearest = self._nearest(namespace, vector)
+        if nearest is not None and nearest[2] >= self._threshold:
             return  # a lookup would already hit this entry, so the first one wins
-        if self._size >= self._capacity:
-            for other in list(self._stores):
-                self._drop_expired(other)
-        if self._size >= self._capacity:
-            if not self._warned_full:
-                self._warned_full = True
-                logger.warning("semantic index is full; new entries are skipped")
-            return
         self._remove(namespace, [digest])  # only present if just below the threshold
+        if len(self) >= self._capacity:
+            self._make_room()
         store = self._stores.get(namespace)
         if store is None:
             index = faiss.IndexIDMap(faiss.IndexFlatIP(self._embedder.dim))
@@ -139,21 +144,34 @@ class SemanticCache:
         store.entries[vector_id] = entry
         store.ids[digest] = vector_id
         store.digests[vector_id] = digest
-        self._size += 1
+        self._recency[vector_id] = namespace
 
     def _invalidate(self, key: CacheKey) -> bool:
         return self._remove(key.namespace.digest(), [key.exact_digest()]) > 0
 
-    def _nearest(self, namespace: str, vector: Vector) -> tuple[CacheEntry | None, float | None]:
-        """The most similar unexpired entry and its score."""
+    def _make_room(self) -> None:
+        """Free a full batch, so the next insert doesn't have to do this again."""
+        for namespace in list(self._stores):
+            self._drop_expired(namespace)
+        excess = len(self) - (self._capacity - self._evict_batch)
+        oldest: dict[str, list[str]] = {}
+        for vector_id, namespace in itertools.islice(self._recency.items(), max(0, excess)):
+            digest = self._stores[namespace].digests[vector_id]
+            oldest.setdefault(namespace, []).append(digest)
+        for namespace, digests in oldest.items():
+            self._remove(namespace, digests)
+
+    def _nearest(self, namespace: str, vector: Vector) -> tuple[int, CacheEntry, float] | None:
+        """Vector ID, entry and score of the most similar unexpired entry."""
         while (store := self._stores.get(namespace)) is not None:
             scores, ids = store.index.search(vector[np.newaxis], 1)
-            entry = store.entries[int(ids[0, 0])]
+            vector_id = int(ids[0, 0])
+            entry = store.entries[vector_id]
             if not entry.is_expired(self._clock()):
-                return entry, float(scores[0, 0])
+                return vector_id, entry, float(scores[0, 0])
             # Drop everything expired in one pass, not one neighbor at a time.
             self._drop_expired(namespace)
-        return None, None
+        return None
 
     def _drop_expired(self, namespace: str) -> None:
         now, store = self._clock(), self._stores[namespace]
@@ -171,8 +189,7 @@ class SemanticCache:
             return 0
         store.index.remove_ids(faiss.IDSelectorBatch(np.array(ids, dtype=np.int64)))
         for vector_id in ids:
-            del store.entries[vector_id], store.digests[vector_id]
-        self._size -= len(ids)
+            del store.entries[vector_id], store.digests[vector_id], self._recency[vector_id]
         if not store.entries:
             # Keep only namespaces that hold something, so clients sending many
             # different system prompts can't grow this dict without bound.

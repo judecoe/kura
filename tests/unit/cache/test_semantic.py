@@ -1,6 +1,7 @@
 """Semantic-cache behavior. What every cache must do is in the contract suite."""
 
 import asyncio
+import random
 import threading
 from collections.abc import Mapping
 
@@ -114,19 +115,88 @@ async def test_unreadable_prompt_never_hits_and_is_never_stored() -> None:
     assert len(cache) == 0
 
 
-async def test_full_index_skips_new_entries_until_some_expire() -> None:
+def stored(cache: SemanticCache, *prompts: str) -> list[str]:
+    """Which prompts are in the cache. Reads internals, because a lookup would
+    count as use and change the eviction order."""
+    held = {d for store in cache._stores.values() for d in store.ids}
+    return [p for p in prompts if key(p).exact_digest() in held]
+
+
+async def test_full_cache_evicts_the_least_recently_used_entry() -> None:
+    cache, _ = make(capacity=3)
+    for prompt in ("p1", "p2", "p3"):
+        await cache.put(key(prompt), entry(prompt=prompt))
+    assert (await cache.get(key("p1"))).hit  # p1 is now the most recently used
+    await cache.put(key("p4"), entry(prompt="p4"))
+    assert stored(cache, "p1", "p2", "p3", "p4") == ["p1", "p3", "p4"]
+
+
+async def test_a_lookup_below_the_threshold_is_not_use() -> None:
+    cache, _ = make(capacity=2)
+    await cache.put(key("a"), entry())
+    await cache.put(key("p1"), entry())
+    assert (await cache.get(key("far"))).score == pytest.approx(0.6)  # nearest is a: no hit
+    await cache.put(key("p2"), entry())
+    assert stored(cache, "a", "p1", "p2") == ["p1", "p2"]
+
+
+async def test_expired_entries_go_before_live_ones() -> None:
     clock = Clock()
     cache, _ = make(capacity=2, clock=clock)
     other = namespace(max_tokens=1)
-    await cache.put(key("a", other), entry(ttl_s=10))
-    await cache.put(key("a"), entry(ttl_s=1000))
-    await cache.put(key("far"), entry(ttl_s=1000))
+    await cache.put(key("p1"), entry(ttl_s=1000))  # oldest, but still live
+    await cache.put(key("p2", other), entry(ttl_s=10))
+    clock.now += 10
+    await cache.put(key("p3"), entry(created_at=clock.now))
+    assert stored(cache, "p1", "p3") == ["p1", "p3"]
     assert len(cache) == 2
-    assert not (await cache.get(key("far"))).hit
-    clock.now += 10  # frees the slot held by the other namespace
-    await cache.put(key("far"), entry("in", prompt="far", created_at=clock.now))
-    assert (await cache.get(key("far"))).hit
-    assert len(cache) == 2
+    assert other.digest() not in cache._stores
+
+
+async def test_eviction_crosses_namespaces() -> None:
+    cache, _ = make(capacity=2)
+    first, second = namespace(max_tokens=1), namespace(max_tokens=2)
+    await cache.put(key("p1", first), entry())
+    await cache.put(key("p2", second), entry())
+    await cache.put(key("p3", second), entry())
+    assert not (await cache.get(key("p1", first))).hit
+    assert (await cache.get(key("p2", second))).hit
+    assert (await cache.get(key("p3", second))).hit
+
+
+async def test_eviction_frees_one_percent_at_a_time() -> None:
+    cache, _ = make(capacity=300)
+    for i in range(300):
+        await cache.put(key(f"p{i}"), entry())
+    assert len(cache) == 300
+    await cache.put(key("new"), entry())
+    assert len(cache) == 298  # three out, one in
+    assert stored(cache, "p0", "p1", "p2", "p3", "new") == ["p3", "new"]
+
+
+async def test_never_exceeds_capacity_and_stays_consistent() -> None:
+    """Random stores, lookups, removals and expiry across namespaces."""
+    rng, clock = random.Random(7), Clock()
+    cache, _ = make(capacity=40, clock=clock)
+    spaces = [namespace(max_tokens=i) for i in range(4)]
+    for _ in range(3000):
+        clock.now += 1
+        k = key(f"p{rng.randrange(120)}", rng.choice(spaces))
+        action = rng.random()
+        if action < 0.6:
+            ttl_s = rng.choice((20, 500))
+            await cache.put(k, entry(prompt=k.prompt, created_at=clock.now, ttl_s=ttl_s))
+        elif action < 0.95:
+            lookup = await cache.get(k)
+            assert lookup.entry is None or lookup.entry.prompt == k.prompt
+        else:
+            await cache.invalidate(k)
+        assert len(cache) <= 40
+    assert len(cache) > 0
+    in_stores = {i: ns for ns, store in cache._stores.items() for i in store.entries}
+    assert in_stores == dict(cache._recency)
+    for store in cache._stores.values():
+        assert store.index.ntotal == len(store.entries) == len(store.ids) == len(store.digests)
 
 
 async def test_empty_namespaces_are_dropped() -> None:
