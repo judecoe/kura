@@ -1,0 +1,55 @@
+{
+  "benchmark": "overhead",
+  "started_utc": "20261221T230451Z",
+  "seed": 20261212,
+  "upstream_delay_ms": 50.0,
+  "levels": [
+    16
+  ],
+  "requests_per_level": {
+    "16": 2000
+  },
+  "warmup_requests_per_arm": 200,
+  "workload": "unique prompts (all cache misses), ~10 words, temperature 0",
+  "gateway": {
+    "exact_cache": "redis",
+    "semantic_cache": true,
+    "workers": 1,
+    "index_filled_first": false,
+    "KURA_BACKEND": "local",
+    "KURA_LOCAL_BASE_URL": "http://127.0.0.1:58978/v1",
+    "KURA_MODELS": "{\"fake-model\": \"fake:fake-model@20261221T230451Z\"}",
+    "KURA_CACHE_MODE": "semantic",
+    "KURA_BACKEND_TIMEOUT_S": "30",
+    "KURA_SEMANTIC_THRESHOLD": "1.0",
+    "KURA_EMBED_MODEL": "all-MiniLM-L6-v2",
+    "KURA_EMBED_WORKERS": "2",
+    "KURA_EMBED_THREADS": "3",
+    "KURA_SEMANTIC_CAPACITY": "10000",
+    "KURA_REDIS_URL": "redis://127.0.0.1:6379/0"
+  },
+  "cache_failures_logged": 3,
+  "git": {
+    "commit": "31e3225ddec437b3e7bd13d50af6d0377e87ba1c",
+    "dirty": false
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "platform": "macOS-14.6.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 8,
+    "python": "3.13.2"
+  },
+  "packages": {
+    "fastapi": "0.168.0",
+    "starlette": "1.10.0",
+    "uvicorn": "0.56.0",
+    "httpx": "0.29.0",
+    "pydantic": "2.14.4",
+    "redis": "8.2.1",
+    "faiss-cpu": "1.15.1",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "1.0.0"
+  },
+  "notes": "Client, gateway and upstream share one machine. overhead_ms is timed in-app by RequestLogMiddleware (request entry to last response byte handed to the server) minus backend time; it excludes uvicorn HTTP parsing, socket I/O and the log write itself. client_percentile_difference_ms includes them."
+}

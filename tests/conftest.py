@@ -1,8 +1,11 @@
 import os
 import socket
 
+import faiss
 import pytest
 import redis
+
+from tests.helpers import FaultyIndex
 
 
 @pytest.fixture
@@ -33,3 +36,16 @@ def unused_tcp_port() -> int:
         s.bind(("127.0.0.1", 0))
         port: int = s.getsockname()[1]
         return port
+
+
+@pytest.fixture
+def index_faults(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Faults for every FAISS index created during the test (see FaultyIndex)."""
+    faults: dict[str, str] = {}
+    real = faiss.IndexIDMap
+
+    def make(inner: object) -> FaultyIndex:
+        return FaultyIndex(faults, real, inner)
+
+    monkeypatch.setattr(faiss, "IndexIDMap", make)
+    return faults

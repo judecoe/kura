@@ -247,3 +247,51 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Alternatives:** 4 workers with onnxruntime's default of one thread per core each: p95 overhead was 83.8 ms with bge-small. One worker: requests queued behind each other (64 ms or more). 4 or 8 workers with one thread each: 42-44 ms. The last three figures come from exploratory runs that were not kept.
 - **Why:** With more busy threads than cores, embeddings slow down each other and the event loop.
 - **Caveat:** The setup was tuned with bge-small, then used unchanged for both models.
+
+## 2026-12-21: Pin faiss-cpu to 1.15
+
+- **Decision:** `faiss-cpu>=1.15.1,<1.16` on every machine.
+- **Alternatives:** Upgrading the Mac to macOS 15. A different version per platform.
+- **Why:** 1.16 has no wheel for macOS 14, so the project didn't install on the Mac. One version everywhere means both machines run the same index code.
+
+## 2026-12-21: How coalescing behaves
+
+- **Decision:**
+  - The first request (the leader) does the semantic lookup and the backend call. Identical requests that arrive meanwhile wait for its answer.
+  - If the leader fails or is cancelled, each waiter calls the backend itself, without a semantic lookup.
+  - Waiters log `leader_outcome`, and the similarity if the shared answer was a semantic hit.
+  - A request that waited logs no `overhead_ms`.
+- **Alternatives:** Electing a new leader after a failure, which would make waiters queue behind one failing call after another. Coalescing after the semantic lookup, which would embed the same prompt once per request.
+- **Why:** A waiter on a semantic hit was served a possibly wrong match too, so false-hit rates have to count it. Its wait mixes the leader's gateway and backend time, so an overhead figure would mean nothing. The budget covers misses, so leaving waiters out doesn't change it.
+- **Tradeoff:** If the leader times out, a waiter can wait up to twice the backend limit.
+
+## 2026-12-21: LRU eviction, 1% at a time
+
+- **Decision:** A full index drops all expired entries. If that frees less than 1% of capacity, it also evicts the least recently used entries, across all namespaces, until 1% is free.
+- **Alternative:** Evicting exactly one entry per insert.
+- **Why:** Every FAISS removal call shifts the vectors it keeps. With 10,000 entries on the Mac, an insert into a full index averaged 0.48 ms evicting 1% at a time and 8.5 ms evicting one at a time (`bench/results/index-20261221T185101Z`). At about 250 misses a second, one at a time would need more than the index thread's whole capacity.
+- **Tradeoffs:**
+  - Up to 99 entries (at the default capacity) leave slightly early.
+  - Exact hits don't count as use, because telling the index thread about each one would slow the fastest path. A prompt served mostly from Redis can age out of the index, and its paraphrases then miss.
+  - Capacity is shared, so a busy namespace can push out a quiet one's entries.
+
+## 2026-12-21: A failed index change empties its namespace
+
+- **Decision:** If FAISS fails during an insert or removal, drop that namespace's index and start it empty.
+- **Alternatives:** Undoing the change, which needs the FAISS call that just failed. Ignoring the mismatch.
+- **Why:** After a partial failure, the index and our records of it disagree. Fault injection showed that every later search near the mismatch then failed, or that an entry was still served after being invalidated. Losing some cached answers is the safe direction.
+
+## 2026-12-21: Shutdown could hang in drain
+
+- **What happened:** `drain()` waited with `gather` in a loop until finished writes removed themselves through callbacks. If every write was already done, `gather` returned without letting those callbacks run, and the loop spun forever. Running the new fault tests in parallel exposed it.
+- **Fix:** `drain()` removes the writes it waited for itself.
+
+## 2026-12-21: Bound the work queued on embedding and index threads
+
+- **Decision:** The embedder and the index thread run their work through `BoundedPool` (`src/kura/threads.py`). It counts jobs that are waiting or running and refuses new ones past 256, which makes the lookup fail open at once. A job whose caller has given up is skipped when a thread reaches it.
+- **Why:** A plain `ThreadPoolExecutor` keeps a cancelled job in its queue until a thread is free to discard it. With one stuck thread, 1,000 timed-out lookups left 1,000 jobs queued, and the queue would keep growing, which breaks "nothing grows unbounded". 256 is far more than 16 to 64 concurrent requests need at once.
+- **Alternatives:**
+  - Leaving it for the v1.5 circuit breaker. The bound is a v1 hard rule.
+  - Reading the executor's private queue size. That is cheaper but relies on CPython internals.
+  - `asyncio.shield` around `wrap_future`, the first version. An overhead A/B on the Mac, alternating old and new code, showed it slower: pooled p95 13.3 ms against 11.3 ms over three pairs, and p50 slower in 6 of 7 pairs. shield adds an event loop step to every call. The pool now fills its own future, which takes no more steps than `run_in_executor`. Over four new pairs it matched the old code: pooled p95 11.1 ms against 11.8 ms, and p50 no slower in any pair.
+- **Runs:** `bench/results/overhead-20261221T2255*` to `T2306*`. Commit `2f4ed9e` is the code before the pool, `800f7d4` uses shield, and `31e3225` is the final version. Some runs from about 23:01 to 23:03 reached about 40 ms p95 under both versions; the machine was busy then.

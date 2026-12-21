@@ -1,0 +1,23 @@
+{
+  "benchmark": "index",
+  "finished_utc": "20261221T185101Z",
+  "seed": 20261212,
+  "dim": 384,
+  "capacity": 10000,
+  "vectors": "random unit vectors; one caller at a time; embedding excluded",
+  "git": {
+    "commit": "9e65356bac5e5c2f4468a1e4cb2be58c194f9ec5",
+    "dirty": false
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "platform": "macOS-14.6.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 8,
+    "python": "3.13.2"
+  },
+  "packages": {
+    "faiss-cpu": "1.15.1",
+    "numpy": "2.5.5"
+  }
+}

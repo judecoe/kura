@@ -113,3 +113,18 @@ async def test_cancellation_is_not_swallowed() -> None:
     with pytest.raises(asyncio.CancelledError):
         await task
     assert backend.calls == 0
+
+
+async def test_drain_finishes_when_writes_are_done_but_not_yet_removed() -> None:
+    """Shutdown calls drain. It used to spin forever if it ran between a write
+    finishing and the callback that removes it. Without the fix, this test hangs."""
+    gateway = make_app(FakeBackend()).state.gateway
+
+    async def write() -> None:
+        return None
+
+    done = asyncio.create_task(write())
+    await done
+    gateway._pending.add(done)  # finished, and its callback hasn't run
+    await gateway.drain()
+    assert gateway.pending_writes == 0

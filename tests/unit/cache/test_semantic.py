@@ -1,6 +1,7 @@
 """Semantic-cache behavior. What every cache must do is in the contract suite."""
 
 import asyncio
+import random
 import threading
 from collections.abc import Mapping
 
@@ -114,19 +115,88 @@ async def test_unreadable_prompt_never_hits_and_is_never_stored() -> None:
     assert len(cache) == 0
 
 
-async def test_full_index_skips_new_entries_until_some_expire() -> None:
+def stored(cache: SemanticCache, *prompts: str) -> list[str]:
+    """Which prompts are in the cache. Reads internals, because a lookup would
+    count as use and change the eviction order."""
+    held = {d for store in cache._stores.values() for d in store.ids}
+    return [p for p in prompts if key(p).exact_digest() in held]
+
+
+async def test_full_cache_evicts_the_least_recently_used_entry() -> None:
+    cache, _ = make(capacity=3)
+    for prompt in ("p1", "p2", "p3"):
+        await cache.put(key(prompt), entry(prompt=prompt))
+    assert (await cache.get(key("p1"))).hit  # p1 is now the most recently used
+    await cache.put(key("p4"), entry(prompt="p4"))
+    assert stored(cache, "p1", "p2", "p3", "p4") == ["p1", "p3", "p4"]
+
+
+async def test_a_lookup_below_the_threshold_is_not_use() -> None:
+    cache, _ = make(capacity=2)
+    await cache.put(key("a"), entry())
+    await cache.put(key("p1"), entry())
+    assert (await cache.get(key("far"))).score == pytest.approx(0.6)  # nearest is a: no hit
+    await cache.put(key("p2"), entry())
+    assert stored(cache, "a", "p1", "p2") == ["p1", "p2"]
+
+
+async def test_expired_entries_go_before_live_ones() -> None:
     clock = Clock()
     cache, _ = make(capacity=2, clock=clock)
     other = namespace(max_tokens=1)
-    await cache.put(key("a", other), entry(ttl_s=10))
-    await cache.put(key("a"), entry(ttl_s=1000))
-    await cache.put(key("far"), entry(ttl_s=1000))
+    await cache.put(key("p1"), entry(ttl_s=1000))  # oldest, but still live
+    await cache.put(key("p2", other), entry(ttl_s=10))
+    clock.now += 10
+    await cache.put(key("p3"), entry(created_at=clock.now))
+    assert stored(cache, "p1", "p3") == ["p1", "p3"]
     assert len(cache) == 2
-    assert not (await cache.get(key("far"))).hit
-    clock.now += 10  # frees the slot held by the other namespace
-    await cache.put(key("far"), entry("in", prompt="far", created_at=clock.now))
-    assert (await cache.get(key("far"))).hit
-    assert len(cache) == 2
+    assert other.digest() not in cache._stores
+
+
+async def test_eviction_crosses_namespaces() -> None:
+    cache, _ = make(capacity=2)
+    first, second = namespace(max_tokens=1), namespace(max_tokens=2)
+    await cache.put(key("p1", first), entry())
+    await cache.put(key("p2", second), entry())
+    await cache.put(key("p3", second), entry())
+    assert not (await cache.get(key("p1", first))).hit
+    assert (await cache.get(key("p2", second))).hit
+    assert (await cache.get(key("p3", second))).hit
+
+
+async def test_eviction_frees_one_percent_at_a_time() -> None:
+    cache, _ = make(capacity=300)
+    for i in range(300):
+        await cache.put(key(f"p{i}"), entry())
+    assert len(cache) == 300
+    await cache.put(key("new"), entry())
+    assert len(cache) == 298  # three out, one in
+    assert stored(cache, "p0", "p1", "p2", "p3", "new") == ["p3", "new"]
+
+
+async def test_never_exceeds_capacity_and_stays_consistent() -> None:
+    """Random stores, lookups, removals and expiry across namespaces."""
+    rng, clock = random.Random(7), Clock()
+    cache, _ = make(capacity=40, clock=clock)
+    spaces = [namespace(max_tokens=i) for i in range(4)]
+    for _ in range(3000):
+        clock.now += 1
+        k = key(f"p{rng.randrange(120)}", rng.choice(spaces))
+        action = rng.random()
+        if action < 0.6:
+            ttl_s = rng.choice((20, 500))
+            await cache.put(k, entry(prompt=k.prompt, created_at=clock.now, ttl_s=ttl_s))
+        elif action < 0.95:
+            lookup = await cache.get(k)
+            assert lookup.entry is None or lookup.entry.prompt == k.prompt
+        else:
+            await cache.invalidate(k)
+        assert len(cache) <= 40
+    assert len(cache) > 0
+    in_stores = {i: ns for ns, store in cache._stores.items() for i in store.entries}
+    assert in_stores == dict(cache._recency)
+    for store in cache._stores.values():
+        assert store.index.ntotal == len(store.entries) == len(store.ids) == len(store.digests)
 
 
 async def test_empty_namespaces_are_dropped() -> None:
@@ -186,6 +256,36 @@ async def test_concurrent_reads_writes_and_removals_stay_consistent() -> None:
         assert (await cache.get(key(f"prompt {i}"))).hit
 
 
+async def test_stuck_index_thread_fails_lookups_fast_without_queueing_them() -> None:
+    release = threading.Event()
+
+    def stuck_clock() -> float:  # only index work reads the clock
+        release.wait()
+        return 1000.0
+
+    cache = SemanticCache(
+        FakeEmbedder(VECTORS), threshold=0.9, capacity=10, clock=stuck_clock, max_backlog=8
+    )
+    put = asyncio.create_task(cache.put(key("a"), entry()))
+    await asyncio.sleep(0.01)
+    busy = 0
+    for _ in range(200):
+        try:
+            async with asyncio.timeout(0.001):
+                await cache.get(key("a"))
+        except TimeoutError:
+            pass
+        except CacheError as exc:
+            assert "PoolBusyError" in str(exc)
+            busy += 1
+        assert cache._thread.backlog <= 8
+    assert busy >= 190
+    release.set()
+    await put
+    assert (await cache.get(key("a"))).hit
+    await cache.aclose()
+
+
 class BrokenEmbedder(FakeEmbedder):
     async def embed(self, text: str) -> Vector | None:
         raise RuntimeError("model fell over")
@@ -206,6 +306,34 @@ async def test_index_failure_raises_cache_error() -> None:
     with pytest.raises(CacheError, match="search failed"):
         await cache.get(key("bad"))
     assert (await cache.get(key("a"))).hit  # still usable afterwards
+
+
+@pytest.mark.parametrize("fault", ["error", "partial"])
+@pytest.mark.parametrize("method", ["add_with_ids", "remove_ids"])
+async def test_failed_index_change_resets_only_that_namespace(
+    method: str, fault: str, index_faults: dict[str, str]
+) -> None:
+    """After a change that failed partway, the index and our records of it may
+    disagree, which would break every later search in the namespace."""
+    cache, _ = make()
+    other = namespace(max_tokens=1)
+    await cache.put(key("a"), entry())
+    await cache.put(key("p1"), entry())
+    await cache.put(key("a", other), entry())
+
+    index_faults[method] = fault
+    with pytest.raises(CacheError, match="injected"):
+        if method == "add_with_ids":
+            await cache.put(key("p2"), entry())
+        else:
+            await cache.invalidate(key("a"))
+    index_faults.clear()
+
+    assert await cache.get(key("a")) == MISS
+    assert (await cache.get(key("a", other))).hit
+    assert len(cache) == 1
+    await cache.put(key("a"), entry("new"))
+    assert (await cache.get(key("a"))).entry == entry("new")
 
 
 @pytest.mark.parametrize(("threshold", "capacity"), [(0.0, 1), (1.1, 1), (0.9, 0)])

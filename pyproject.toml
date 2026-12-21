@@ -5,7 +5,8 @@ description = "An LLM gateway with a semantic cache, and a tool for choosing a s
 authors = [{ name = "Jude Gilligan" }]
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "faiss-cpu>=1.16.1",
+    # 1.16 dropped macOS 14, which the dev Mac runs.
+    "faiss-cpu>=1.15.1,<1.16",
     "fastapi>=0.168.0",
     "httpx>=0.29.0",
     "huggingface-hub>=2.8.0",

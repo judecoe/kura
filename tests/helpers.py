@@ -105,3 +105,39 @@ def chat_request(text: str = "What is a mutex?", **overrides: Any) -> dict[str, 
 
 def parsed_request(text: str = "What is a mutex?", **overrides: Any) -> ChatCompletionRequest:
     return ChatCompletionRequest.model_validate(chat_request(text, **overrides))
+
+
+class FaultyIndex:
+    """Stands in for faiss.IndexIDMap. `faults` maps a method name to what goes
+    wrong: "error" fails before doing anything, "partial" does the work and then
+    fails, and "hang" blocks the calling thread for HANG_S."""
+
+    HANG_S = 0.3
+
+    def __init__(self, faults: dict[str, str], real: Any, inner: Any) -> None:
+        self.faults = faults
+        self._index = real(inner)
+
+    def _call(self, method: str, *args: Any) -> Any:
+        fault = self.faults.get(method)
+        if fault == "error":
+            raise RuntimeError("injected")
+        if fault == "hang":
+            time.sleep(self.HANG_S)
+        result = getattr(self._index, method)(*args)
+        if fault == "partial":
+            raise RuntimeError("injected")
+        return result
+
+    @property
+    def ntotal(self) -> int:
+        return int(self._index.ntotal)
+
+    def search(self, *args: Any) -> Any:
+        return self._call("search", *args)
+
+    def add_with_ids(self, *args: Any) -> Any:
+        return self._call("add_with_ids", *args)
+
+    def remove_ids(self, *args: Any) -> Any:
+        return self._call("remove_ids", *args)
