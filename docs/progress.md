@@ -2,13 +2,12 @@
 
 Update at the end of every session. Check items off only when tests pass.
 
-## Open decisions (week 1)
+## Open decisions
 
-- [ ] Embedding model (proposed: bge-small-en-v1.5; fallback all-MiniLM-L6-v2). **Data is in** ([baseline.md](baseline.md)): at 16 concurrent misses, embedding alone has p95 45 ms for bge-small and 25 ms for MiniLM (ONNX, 4 workers). Under the design's own fallback rule this points to MiniLM. Jude decides.
-- [ ] Embedding runtime. Recommend ONNX (fastembed): identical similarities to torch, 2–4× faster, about 94 MB vs about 633 MB installed.
-- [ ] Correctness target (proposed: 95% CI upper bound on held-out false-hit rate ≤ 5%). QQP inspection ([qqp.md](qqp.md)) finds no reason to change it. Recommend confirming as written.
-- [ ] Overhead budget (proposed: p95 miss overhead ≤ 30 ms at 16 concurrent requests). Gateway skeleton is about 1 ms; embedding dominates. Confirm before week 2 benchmarks, and decide the measurement environment (host vs Docker).
-- [ ] Paid API and model for final runs. **Blocks step 9 (paid backend).**
+The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisions.md).
+
+- [ ] Add `sniffio`, or another fix for the repeated failed import in httpcore. Overhead p95 at 16 concurrent is 12.0 ms without it and 4.0 ms with it ([run note](../bench/results/overhead-20261221T012348Z/NOTE.md)). **Waiting on Jude, since it is a new dependency.**
+- [ ] Test call to Gemini 2.5 Flash-Lite to confirm it accepts temperature 0. Needs an API key. Blocks the final runs only.
 - [ ] Confirm QQP license. **Unresolved**: Quora's page refuses automated fetches. Jude to check in a browser before publishing any question text.
 
 ## Week 1
@@ -18,13 +17,13 @@ Update at the end of every session. Check items off only when tests pass.
 - [x] Adversarial near-miss pairs written (43 pairs, 6 categories; Jude to review)
 - [x] API skeleton (OpenAI-compatible chat completions)
 - [x] Boundary rules and namespace keys, with tests
-- [ ] Backend abstraction (local and paid API), with tests. Protocol, FakeBackend and the OpenAI-compatible local backend are done; **paid API waits on its decision**.
+- [ ] Backend abstraction (local and paid API), with tests. Protocol, FakeBackend and the OpenAI-compatible local backend are done; the paid API (Gemini 2.5 Flash-Lite) should be another instance of the local backend plus an API key.
 - [x] Cache interface (get, put, invalidate), with a contract suite and an in-memory reference implementation
 - [x] First baseline latency measurement ([baseline.md](baseline.md)), plus embedding latency
 
 ## Week 2 (check the cut line at the end of the week)
 
-- [ ] Exact-match cache (Redis) end to end
+- [x] Exact-match cache (Redis) end to end
 - [ ] Semantic cache (FAISS) end to end
 - [ ] Request coalescing
 - [ ] Bounded index with LRU eviction and TTL
@@ -51,13 +50,15 @@ Update at the end of every session. Check items off only when tests pass.
 
 ## Notes
 
-- **State:** 199 tests pass (`make check`). Every step is one commit.
-- **The paid backend may be tiny.** If the chosen paid API is OpenAI-compatible, step 9 is `OpenAICompatibleBackend` plus an API key in config. If it isn't, it needs a translation layer and tests.
-- **FAISS on this Mac:** the latest faiss-cpu arm64 wheel needs macOS 15, and this machine runs 14.6. Week 2 options: pin an older faiss-cpu with a macOS 14 wheel, or run FAISS tests only in Docker. Decide when adding it.
+- **State:** 227 tests pass (`make check`) on the `week-2` branch. Every step is one commit. Tests need `make redis` first.
+- **Dev machine:** Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) since December 20, 2026. Week 1 baselines were measured on a Mac, so they aren't comparable. Benchmark metadata now records the CPU model.
+- **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
+- **Semantic lookups need their own time limit.** The 10 ms cache limit is shorter than one bge-small embedding under load (p95 about 20 ms).
+- **bge-small's training data may include QQP.** Its model card doesn't say. Mention it in the write-up's limitations.
+- **fastembed doesn't load on this PC** (Windows Application Control blocks its mmh3 DLL), so `bench/embedding.py` can't run its ONNX arm here. Step 2 moves it to onnxruntime.
 - **Not yet implemented, though agreed in the plan:**
   - Global capacity across namespaces plus a namespace cap (semantic index, week 2).
   - No write-back of semantic hits (week 2).
-  - Redis `maxmemory` + `allkeys-lru` (Compose, week 2).
   - Component-level QQP split (week 3).
 - **Dependency groups:**
   - `make install` syncs only the dev group.
