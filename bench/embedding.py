@@ -34,7 +34,7 @@ from kura.datasets.qqp import read_labeled_pairs, sample_questions, verify_check
 from kura.embedding import MODELS, OnnxEmbedder
 
 SEED = 20261212
-POOLS = ((4, 0), (8, 1))  # (workers, threads per embedding; 0 is onnxruntime's default)
+POOLS = ((2, 3), (4, 0))  # (workers, threads per embedding; 0 is one per core)
 LOADS = ((1, 0.0), (4, 0.0), (16, 0.0), (16, 0.050))  # (callers, backend wait in seconds)
 WARMUP_CALLS = 50
 

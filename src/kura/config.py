@@ -54,8 +54,11 @@ class Settings(BaseSettings):
     # Its own limit, because embedding takes longer than a Redis lookup.
     semantic_timeout_s: float = Field(default=0.100, gt=0)
     embed_model: ModelName = "bge-small-en-v1.5"
-    embed_workers: int = Field(default=4, ge=1)  # prompts embedded at the same time
-    embed_threads: int = Field(default=0, ge=0)  # threads per embedding; 0: onnxruntime decides
+    # Prompts embedded at once, and threads per embedding. Keep the product at or
+    # below the number of physical cores: the defaults suit 6. Going over it made
+    # p95 overhead two to three times worse.
+    embed_workers: int = Field(default=2, ge=1)
+    embed_threads: int = Field(default=3, ge=0)  # 0: one per core
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 

@@ -76,10 +76,12 @@ class OnnxEmbedder:
     """Runs a model on a small thread pool. onnxruntime releases the GIL while it
     computes, so threads run in parallel and the event loop stays free."""
 
-    def __init__(self, model: ModelName, *, workers: int = 4, threads_per_call: int = 0) -> None:
+    def __init__(self, model: ModelName, *, workers: int = 2, threads_per_call: int = 3) -> None:
         """Load the model, downloading it the first time. Raises if it can't.
 
-        `threads_per_call` is onnxruntime's intra-op setting; 0 is its default.
+        Keep workers * threads_per_call at or below the number of physical cores.
+        Past that, embeddings slow down each other and the event loop.
+        `threads_per_call` is onnxruntime's intra-op setting; 0 means one per core.
         """
         self._spec = MODELS[model]
         # Compiled tokenizers can't be changed, so the threads can share this one.
@@ -87,6 +89,9 @@ class OnnxEmbedder:
         self._unknown_id = self._tokenizer.token_to_id("[UNK]")
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = threads_per_call
+        # By default, idle threads spin while they wait for more work, which takes
+        # CPU time from the event loop in the same process.
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         self._session = onnxruntime.InferenceSession(
             self._fetch(self._spec.file), options, providers=["CPUExecutionProvider"]
         )
