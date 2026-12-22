@@ -22,6 +22,7 @@ Tooling: uv (deps, Python 3.13), ruff (lint + format), mypy --strict, pytest.
 - Overhead with the semantic cache (the budget's setup): `uv run python bench/overhead.py --semantic --redis-url redis://127.0.0.1:6379/0`
 - The same with a full index (add `--levels 16` for the budget's level only): add `--fill-index`
 - Index cost at capacity (removal, eviction): `uv run python bench/index.py`
+- Tune the threshold on QQP: `uv run kura tune --qqp data/qqp/QQP-clean.zip` (about 8 min the first time, then scores are cached in `data/tune-cache/`; exits 1 if no threshold is verified). On your own pairs: `--pairs file.jsonl`
 - Embedding latency benchmark: `uv run python bench/embedding.py` (needs the QQP zip in `data/qqp/`)
 
 ## Hard rules

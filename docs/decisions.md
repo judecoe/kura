@@ -295,3 +295,46 @@ One entry per decision: what was decided, what else was considered, and why. New
   - Reading the executor's private queue size. That is cheaper but relies on CPython internals.
   - `asyncio.shield` around `wrap_future`, the first version. An overhead A/B on the Mac, alternating old and new code, showed it slower: pooled p95 13.3 ms against 11.3 ms over three pairs, and p50 slower in 6 of 7 pairs. shield adds an event loop step to every call. The pool now fills its own future, which takes no more steps than `run_in_executor`. Over four new pairs it matched the old code: pooled p95 11.1 ms against 11.8 ms, and p50 no slower in any pair.
 - **Runs:** `bench/results/overhead-20261221T2255*` to `T2306*`. Commit `2f4ed9e` is the code before the pool, `800f7d4` uses shield, and `31e3225` is the final version. Some runs from about 23:01 to 23:03 reached about 40 ms p95 under both versions; the machine was busy then.
+
+## 2026-12-22: How `kura tune` works
+
+- **Decision:**
+  - Input is JSONL `{"id", "a", "b", "acceptable"}` or the pinned QQP zip.
+  - Pairs are split 50/50, with seed 20261212, by connected component of prompts. Prompts are linked by case- and whitespace-folded text, so none is on both sides.
+  - Scores use the gateway's own embedding code, and an unreadable prompt counts as a miss.
+  - The sweep runs from 0.500 to 1.000 in steps of 0.001. A pair hits if its score is at least the threshold, as in the cache.
+  - The false-hit rate is judged by the upper end of a two-sided 95% Clopper-Pearson interval.
+  - The near-miss pairs are a hard rule: the threshold must be above every near-miss score.
+  - The held-out set is measured once and never used to choose again. `kura.env` is written only if the threshold is verified, and the command exits 1 otherwise.
+- **Alternatives:**
+  - Wilson's interval, which can claim slightly more confidence than the data supports.
+  - scipy for the beta function, which would add a dependency. Our own version is tested against closed forms and direct binomial sums.
+  - A random pair-level split, which leaks: 111,774 QQP questions appear in more than one pair.
+  - A 70/30 split.
+- **Why:** Each choice keeps the result something we can defend: the same scores the gateway computes, no shared prompts across the split, and an interval that never overstates confidence.
+
+## 2026-12-22: Choose on the tuning set with one point of headroom
+
+- **Decision:** For a 5% target, the tuning set's upper bound must be at most 4%. The held-out check still uses 5%.
+- **Alternatives:** Choosing at the target, as first approved. Choosing with a 99% interval. A 4.5% headroom.
+- **Why:** The loosest threshold that only just passes tends to be one where the tuning half was lucky, and the held-out half then misses the target. The end-to-end test hit this twice on generated data. In 300 simulated splits at QQP's size (made-up score distributions, Wilson interval for speed), the verification rates were:
+  - choosing at the target: 62%;
+  - choosing with a 99% interval: 75%;
+  - 4.5% headroom: 99%;
+  - 4% headroom: 100%, giving up about 1.6 points of hit share.
+
+  Decided before any QQP result existed. It is stricter than the target, never looser. At 5,000 pairs per half, no rule verified more than 27% of the time, so small datasets mostly won't verify.
+
+## 2026-12-22: First QQP run: no threshold meets the target
+
+- **Result:** `bench/results/tune-20261222T054047Z`, commit `732d87b`, MiniLM, 202,158 tuning and 202,118 held-out pairs, 415 unreadable pairs.
+
+  | Threshold | Tuning: false hits / hits | Upper bound | Held-out: false hits / hits | Upper bound |
+  |---|---|---|---|---|
+  | 0.90 | 8,185 / 39,751 | 21.0% | 8,601 / 40,554 | 21.6% |
+  | 0.95 | 2,263 / 17,641 | 13.3% | 2,567 / 18,225 | 14.6% |
+  | 0.99 | 216 / 3,138 | 7.8% | 246 / 3,239 | 8.6% |
+  | 0.999 (near-miss floor) | 8 / 132 | 11.6% | 23 / 168 | 19.8% |
+
+- **What this means:** On QQP labels, MiniLM can't reach a 5% false-hit rate at any threshold. That answers design question 1, and it holds although MiniLM was trained on QQP, which should have flattered it. Per the hard rules, the target is not loosened and no threshold ships.
+- **Open for Jude:** what to do next. Every option is new scope or new data, so none was started.

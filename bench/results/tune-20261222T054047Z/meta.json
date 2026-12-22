@@ -1,0 +1,45 @@
+{
+  "tool": "kura tune",
+  "input": {
+    "format": "qqp",
+    "file": "QQP-clean.zip",
+    "sha256": "40e7c862c04eb26ee04b67fd900e76c45c6ba8e6d8fab4f8f1f8072a1a3fbae0",
+    "pairs": 404276
+  },
+  "near_miss": {
+    "file": "near_miss.jsonl",
+    "sha256": "436de2bf273e61e12d2737ee6c41d86a01e5a4d98dcdebf93191d61d20dcfd98"
+  },
+  "split": {
+    "seed": 20261212,
+    "tuning_share": 0.5,
+    "by": "connected components of prompts (case and whitespace folded)",
+    "tuning_pairs": 202158,
+    "held_out_pairs": 202118
+  },
+  "unreadable_pairs": 415,
+  "model": {
+    "name": "all-MiniLM-L6-v2",
+    "source": "qdrant/all-MiniLM-L6-v2-onnx@d13954661f83248295ba75c1ed411eef3b7b936e/model.onnx"
+  },
+  "target": 0.05,
+  "scores_from_cache": false,
+  "git": {
+    "commit": "732d87bb38faf4a9b0f13779dfa6ac9533b780b9",
+    "dirty": false
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "platform": "macOS-14.6.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 8,
+    "python": "3.13.2"
+  },
+  "packages": {
+    "onnxruntime": "1.32.0",
+    "tokenizers": "1.0.0",
+    "numpy": "2.5.5",
+    "faiss-cpu": "1.15.1"
+  },
+  "seconds": 488.5
+}

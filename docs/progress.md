@@ -32,8 +32,9 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 ## Week 3
 
-- [ ] `kura tune`
-- [ ] Hand-checked sample (~100 pairs)
+- [x] `kura tune` (first QQP run: **no threshold meets the target**; see Notes)
+- [ ] **Jude decides** what follows from the QQP result (see Notes)
+- [ ] Hand-checked sample (~100 pairs). Sample drawn (`docs/hand_check_sample.jsonl`, 100 tuning-set pairs) and labeling tool built. **Jude labels**: `uv run python scripts/hand_check.py label`. Then `uv run python scripts/hand_check.py report`, which prints agreement with QQP by score band and writes `docs/hand_check_report.json`.
 - [ ] Workload generator
 
 ## Week 4
@@ -51,11 +52,13 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 ## Notes
 
-- **State:** 309 tests pass (`make check`) on `main`. Every step is one commit. Tests need `make redis` first.
+- **State:** 374 tests pass (`make check`) on the `week-3` branch. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
 - **Full index on the Mac (informational, not the budget):** pooled p95 is 12.6 ms with a full index and 11.1 ms with an empty one, three runs each at 16 concurrent. No semantic lookup timed out while measuring.
+- **QQP tune result (`bench/results/tune-20261222T054047Z`): target not met.** No threshold from 0.500 to 1.000 meets it on the tuning half. The lowest upper bound anywhere is 7.8% (0.987: 284 false hits in 4,086). The false-hit rate stays at 6-9% even at 0.995 and above. The near-miss rule would need 0.999, where held-out has 23 false hits in 168 (upper bound 19.8%). No `kura.env` was written, so the semantic cache has no shipped threshold.
+- **Why it bottoms out:** of the 31 tuning pairs labeled non-duplicate that score at least 0.999, several differ only in spacing before a question mark or in capitalization ("Why should I believe in god ?" / "...God?"). Others are context-dependent questions ("What will be the output of the following program?"), which really can't share an answer. So part of the floor is QQP label noise and part is real. The hand-checked sample is what measures this.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.
 - **Not yet implemented, though agreed in the plan:** component-level QQP split (week 3).
