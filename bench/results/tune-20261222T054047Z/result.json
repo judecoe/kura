@@ -1,0 +1,185 @@
+{
+  "target": 0.05,
+  "confidence": 0.95,
+  "interval": "clopper-pearson, two-sided",
+  "tuning_target": 0.04,
+  "verified": false,
+  "labels_only_tuning": null,
+  "near_miss_floor": 0.999,
+  "chosen_tuning": null,
+  "chosen_held_out": null,
+  "near_miss_pairs": [
+    {
+      "id": "neg-01",
+      "score": 0.991297
+    },
+    {
+      "id": "neg-02",
+      "score": 0.991179
+    },
+    {
+      "id": "neg-03",
+      "score": 0.963447
+    },
+    {
+      "id": "neg-04",
+      "score": 0.949713
+    },
+    {
+      "id": "neg-05",
+      "score": 0.978159
+    },
+    {
+      "id": "neg-06",
+      "score": 0.924097
+    },
+    {
+      "id": "neg-07",
+      "score": 0.947635
+    },
+    {
+      "id": "opp-01",
+      "score": 0.916865
+    },
+    {
+      "id": "opp-02",
+      "score": 0.776062
+    },
+    {
+      "id": "opp-03",
+      "score": 0.871225
+    },
+    {
+      "id": "opp-04",
+      "score": 0.934244
+    },
+    {
+      "id": "opp-05",
+      "score": 0.963683
+    },
+    {
+      "id": "opp-06",
+      "score": 0.752085
+    },
+    {
+      "id": "opp-07",
+      "score": 0.895665
+    },
+    {
+      "id": "opp-08",
+      "score": 0.834318
+    },
+    {
+      "id": "num-01",
+      "score": 0.89864
+    },
+    {
+      "id": "num-02",
+      "score": 0.931228
+    },
+    {
+      "id": "num-03",
+      "score": 0.861662
+    },
+    {
+      "id": "num-04",
+      "score": 0.839329
+    },
+    {
+      "id": "num-05",
+      "score": 0.77292
+    },
+    {
+      "id": "num-06",
+      "score": 0.738867
+    },
+    {
+      "id": "num-07",
+      "score": 0.944362
+    },
+    {
+      "id": "num-08",
+      "score": 0.980723
+    },
+    {
+      "id": "swp-01",
+      "score": 0.955062
+    },
+    {
+      "id": "swp-02",
+      "score": 0.982929
+    },
+    {
+      "id": "swp-03",
+      "score": 0.991712
+    },
+    {
+      "id": "swp-04",
+      "score": 0.998884
+    },
+    {
+      "id": "swp-05",
+      "score": 0.996124
+    },
+    {
+      "id": "swp-06",
+      "score": 0.997394
+    },
+    {
+      "id": "swp-07",
+      "score": 0.977715
+    },
+    {
+      "id": "ent-01",
+      "score": 0.710362
+    },
+    {
+      "id": "ent-02",
+      "score": 0.760042
+    },
+    {
+      "id": "ent-03",
+      "score": 0.853765
+    },
+    {
+      "id": "ent-04",
+      "score": 0.769289
+    },
+    {
+      "id": "ent-05",
+      "score": 0.567794
+    },
+    {
+      "id": "ent-06",
+      "score": 0.816161
+    },
+    {
+      "id": "ent-07",
+      "score": 0.592795
+    },
+    {
+      "id": "unt-01",
+      "score": 0.80624
+    },
+    {
+      "id": "unt-02",
+      "score": 0.877058
+    },
+    {
+      "id": "unt-03",
+      "score": 0.893126
+    },
+    {
+      "id": "unt-04",
+      "score": 0.979338
+    },
+    {
+      "id": "unt-05",
+      "score": 0.829674
+    },
+    {
+      "id": "unt-06",
+      "score": 0.8911
+    }
+  ]
+}
