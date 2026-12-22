@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 from collections.abc import Sequence
 
@@ -78,6 +79,8 @@ def _beta_quantile(q: float, a: float, b: float) -> float:
     return (low + high) / 2
 
 
+# Cached: a threshold sweep asks for the same counts many times over.
+@functools.lru_cache(maxsize=65_536)
 def clopper_pearson(successes: int, trials: int, confidence: float = 0.95) -> tuple[float, float]:
     """Two-sided Clopper-Pearson ("exact") interval for a binomial proportion.
 

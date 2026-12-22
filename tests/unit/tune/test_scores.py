@@ -80,8 +80,10 @@ def test_vectors_are_freed_after_their_last_use() -> None:
 
 def test_cache_is_used_only_for_identical_input(tmp_path: Path) -> None:
     embed = CountingEmbed()
-    first, cached = cached_scores(PAIRS, "all-MiniLM-L6-v2", tmp_path, embed=embed)
-    again, cached_again = cached_scores(PAIRS, "all-MiniLM-L6-v2", tmp_path, embed=embed)
+    first, cached = cached_scores(PAIRS, "all-MiniLM-L6-v2", tmp_path, make_embed=lambda _: embed)
+    again, cached_again = cached_scores(
+        PAIRS, "all-MiniLM-L6-v2", tmp_path, make_embed=lambda _: embed
+    )
     assert (cached, cached_again) == (False, True)
     np.testing.assert_array_equal(first, again)
     assert len(embed.calls) == 4  # nothing embedded the second time

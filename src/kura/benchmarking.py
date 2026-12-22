@@ -80,6 +80,18 @@ def machine_info() -> dict[str, Any]:
     }
 
 
+def git_state() -> dict[str, Any]:
+    """The commit a result came from, and whether the tree had uncommitted changes.
+    bench/results is excluded, so a run's own output doesn't count."""
+
+    def git(*args: str) -> str:
+        cmd = ["git", *args]
+        return subprocess.run(cmd, capture_output=True, text=True, check=False).stdout.strip()  # noqa: S603
+
+    status = git("status", "--porcelain", "--", ".", ":(exclude)bench/results")
+    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(status)}
+
+
 def _percentiles(values: Sequence[float]) -> dict[str, float] | None:
     if not values:
         return None

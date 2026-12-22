@@ -65,6 +65,13 @@ def score_pairs(
     return scores
 
 
+def load_model(model: ModelName) -> EmbedFn:
+    """The real model, set up for throughput: one intra-op thread per embedding
+    and many embeddings at once, unlike the gateway's latency setup. Vectors are
+    the same either way."""
+    return OnnxEmbedder(model, workers=1, threads_per_call=1).embed_sync
+
+
 def cache_key(pairs: Sequence[LabeledPair], model: ModelName) -> str:
     """Changes whenever the model revision or any pair's text or order does."""
     spec = MODELS[model]
@@ -83,19 +90,17 @@ def cached_scores(
     cache_dir: Path,
     *,
     threads: int | None = None,
-    embed: EmbedFn | None = None,
+    make_embed: Callable[[ModelName], EmbedFn] | None = None,
 ) -> tuple[Scores, bool]:
     """Scores for `pairs` and whether they came from the cache. Computes and
-    stores them if needed. `embed` replaces the real model (tests)."""
+    stores them if needed, loading the model only then. `make_embed` replaces
+    the real model (tests)."""
     path = cache_dir / f"scores-{model}-{cache_key(pairs, model)}.npy"
     if path.exists():
         scores: Scores = np.load(path)
         if scores.shape == (len(pairs),):
             return scores, True
-    if embed is None:
-        # One intra-op thread per embedding, many embeddings at once: the
-        # fastest layout for throughput, unlike the gateway's latency setup.
-        embed = OnnxEmbedder(model, workers=1, threads_per_call=1).embed_sync
+    embed = (make_embed or load_model)(model)
     threads = threads or min(8, os.cpu_count() or 1)
     total = len(pairs)
 
