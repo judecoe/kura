@@ -31,7 +31,7 @@ from kura.embedding import MODELS, ModelName
 from kura.tune.pairs import LabeledPair, from_qqp, load_labeled_pairs
 from kura.tune.scores import EmbedFn, Scores, cached_scores
 from kura.tune.split import split_pairs
-from kura.tune.sweep import Point, Recommendation, recommend, sweep
+from kura.tune.sweep import TUNING_HEADROOM, Point, Recommendation, recommend, sweep
 
 SEED = 20261212
 CONFIDENCE = 0.95
@@ -62,8 +62,8 @@ def tune(
     config: TuneConfig, make_embed: Callable[[ModelName], EmbedFn] | None = None
 ) -> tuple[Recommendation, Path]:
     """Run the whole tool. Returns the recommendation and the output directory."""
-    if not 0 < config.target < 1:
-        raise ValueError(f"target must be in (0, 1), got {config.target}")
+    if not TUNING_HEADROOM < config.target < 1:
+        raise ValueError(f"target must be in ({TUNING_HEADROOM}, 1), got {config.target}")
     started = time.perf_counter()
     git = git_state()  # before writing anything
     pairs = load_pairs(config)
@@ -121,7 +121,8 @@ def summary(rec: Recommendation) -> str:
 
     floor = "not checked" if rec.floor is None and rec.chosen is not None else rec.floor
     lines = [
-        f"Target: upper bound of the 95% interval on the false-hit rate <= {rec.target:.1%}",
+        f"Target: upper bound of the 95% interval on the false-hit rate <= {rec.target:.1%}"
+        f" on held-out pairs (<= {rec.target - TUNING_HEADROOM:.1%} to be chosen on tuning pairs)",
         line("Labels alone (tuning set)", rec.labels_only),
         "Near-miss pairs need a threshold of at least: "
         + ("no threshold works" if floor is None else str(floor)),
@@ -169,6 +170,7 @@ def _result(rec: Recommendation, near_miss: list[dict[str, Any]] | None) -> dict
         "target": rec.target,
         "confidence": CONFIDENCE,
         "interval": "clopper-pearson, two-sided",
+        "tuning_target": round(rec.target - TUNING_HEADROOM, 6),
         "verified": rec.verified,
         "labels_only_tuning": _point(rec.labels_only),
         "near_miss_floor": rec.floor,

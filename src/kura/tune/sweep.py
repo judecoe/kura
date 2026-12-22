@@ -5,6 +5,13 @@ A pair hits at threshold t if its score is at least t, the same comparison the
 semantic cache makes. Among hits, a false hit is a pair whose answers aren't
 interchangeable. The false-hit rate is false hits / hits, and the target applies
 to the upper end of its two-sided Clopper-Pearson interval.
+
+The tuning set must beat the target by TUNING_HEADROOM. Choosing the loosest
+threshold that only just passes favors thresholds where the tuning half happened
+to be lucky, and the held-out half then often misses the target. In simulations
+at QQP's size, choosing at the target verified 62% of the time and choosing one
+point under it verified 100% (docs/decisions.md). The held-out check itself
+always uses the target.
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ from kura.tune.scores import Scores
 
 # Every threshold the sweep tries: 0.500 to 1.000 in steps of 0.001.
 GRID = tuple(round(0.5 + i / 1000, 3) for i in range(501))
+TUNING_HEADROOM = 0.01  # the tuning set's upper bound must be at most target - this
 
 
 @dataclass(frozen=True)
@@ -107,13 +115,17 @@ def recommend(
     target: float,
     near_miss_scores: Sequence[float] | None,
 ) -> Recommendation:
-    """Choose on the tuning set, then measure the choice once on the held-out set.
-    The held-out result is never used to choose again."""
+    """Choose on the tuning set with TUNING_HEADROOM, then measure the choice once
+    on the held-out set against the target itself. The held-out result is never
+    used to choose again."""
+    if target <= TUNING_HEADROOM:
+        raise ValueError(f"target must be above the tuning headroom ({TUNING_HEADROOM})")
+    tuning_target = target - TUNING_HEADROOM
     floor = None if near_miss_scores is None else near_miss_floor(near_miss_scores)
     if near_miss_scores is not None and floor is None:
-        return Recommendation(target, choose(tuning, target), None, None, None)
-    chosen = choose(tuning, target, floor)
+        return Recommendation(target, choose(tuning, tuning_target), None, None, None)
+    chosen = choose(tuning, tuning_target, floor)
     checked = None
     if chosen is not None:
         checked = next(p for p in held_out if p.threshold == chosen.threshold)
-    return Recommendation(target, choose(tuning, target), floor, chosen, checked)
+    return Recommendation(target, choose(tuning, tuning_target), floor, chosen, checked)

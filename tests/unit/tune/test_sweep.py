@@ -73,26 +73,44 @@ def test_near_miss_floor_is_the_first_threshold_above_every_score() -> None:
     assert near_miss_floor([]) == 0.5
 
 
+def test_tuning_set_needs_a_point_of_headroom_held_out_does_not() -> None:
+    tuning = [
+        point(0.85, 300, 6),  # upper bound about 4.3%: under the target, not under 4%
+        point(0.90, 200, 2),  # about 3.6%
+    ]
+    held_out = [point(0.85, 300, 6), point(0.90, 400, 11)]  # 0.90: about 4.9%, which passes
+    rec = recommend(tuning, held_out, 0.05, near_miss_scores=None)
+    assert rec.chosen is not None and rec.chosen.threshold == 0.90
+    assert rec.held_out is not None and rec.held_out.interval is not None
+    assert 0.04 < rec.held_out.interval[1] <= 0.05
+    assert rec.verified
+
+
 def test_recommend_checks_the_held_out_set_once_and_never_chooses_again() -> None:
-    tuning = [point(0.85, 300, 6), point(0.90, 200, 2)]
-    held_out_bad = [point(0.85, 300, 30), point(0.90, 200, 2)]  # 0.90 would have passed
+    tuning = [point(0.88, 300, 4), point(0.90, 200, 2)]
+    held_out_bad = [point(0.88, 300, 30), point(0.90, 200, 2)]  # 0.90 would have passed
     rec = recommend(tuning, held_out_bad, 0.05, near_miss_scores=None)
-    assert rec.chosen is not None and rec.chosen.threshold == 0.85
+    assert rec.chosen is not None and rec.chosen.threshold == 0.88
     assert rec.held_out == held_out_bad[0]
     assert not rec.verified
 
 
 def test_recommend_respects_the_near_miss_pairs() -> None:
-    tuning = held_out = [point(0.85, 300, 6), point(0.90, 200, 2)]
-    rec = recommend(tuning, held_out, 0.05, near_miss_scores=[0.87])
-    assert rec.labels_only is not None and rec.labels_only.threshold == 0.85
-    assert rec.floor == 0.871
+    tuning = held_out = [point(0.88, 300, 4), point(0.90, 200, 2)]
+    rec = recommend(tuning, held_out, 0.05, near_miss_scores=[0.89])
+    assert rec.labels_only is not None and rec.labels_only.threshold == 0.88
+    assert rec.floor == 0.891
     assert rec.chosen is not None and rec.chosen.threshold == 0.90
     assert rec.verified
 
 
+def test_recommend_rejects_a_target_inside_the_headroom() -> None:
+    with pytest.raises(ValueError, match="headroom"):
+        recommend([], [], 0.01, near_miss_scores=None)
+
+
 def test_recommend_reports_when_no_threshold_clears_the_near_miss_pairs() -> None:
-    tuning = [point(0.85, 300, 6)]
+    tuning = [point(0.88, 300, 4)]
     rec = recommend(tuning, tuning, 0.05, near_miss_scores=[1.0])
     assert rec.labels_only is not None
     assert (rec.floor, rec.chosen, rec.held_out, rec.verified) == (None, None, None, False)
