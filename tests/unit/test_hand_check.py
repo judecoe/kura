@@ -12,8 +12,11 @@ from kura.hand_check import (
     presentation_order,
     read_labels,
     read_sample,
+    report_markdown,
+    tally,
     write_sample,
 )
+from kura.stats import clopper_pearson
 
 
 def rows() -> list[dict[str, object]]:
@@ -127,3 +130,48 @@ def test_relabeling_by_adding_a_line_takes_the_last_answer(tmp_path: Path) -> No
     path.write_text('{"id": "p0", "judgment": "maybe", "note": ""}\n')
     with pytest.raises(ValueError, match="maybe"):
         read_labels(path)
+
+
+def judged(*pairs: tuple[str, str]) -> dict[str, dict[str, str]]:
+    return {i: {"id": i, "judgment": j, "note": ""} for i, j in pairs}
+
+
+def test_tally_counts_agreement_both_ways() -> None:
+    sample = [
+        SampledPair("n1", "0.99-1.00", 0.995, False),
+        SampledPair("n2", "0.99-1.00", 0.995, False),
+        SampledPair("n3", "0.99-1.00", 0.995, False),
+        SampledPair("d1", "0.99-1.00", 0.995, True),
+        SampledPair("d2", "0.99-1.00", 0.995, True),
+    ]
+    labels = judged(
+        ("n1", "acceptable"),  # QQP says not duplicate: disagrees
+        ("n2", "not_acceptable"),  # agrees
+        ("n3", "unsure"),
+        ("d1", "acceptable"),  # agrees
+    )
+    cells = tally(sample, labels)
+    assert len(cells) == 2 * len(BANDS)
+    not_dup, dup = cells[0], cells[1]
+    assert (not_dup.drawn, not_dup.acceptable, not_dup.not_acceptable, not_dup.unsure) == (
+        3,
+        1,
+        1,
+        1,
+    )
+    assert (not_dup.agree, not_dup.judged, not_dup.agreement) == (1, 2, 0.5)
+    assert not_dup.interval == clopper_pearson(1, 2)
+    assert (dup.drawn, dup.agree, dup.judged) == (2, 1, 1)
+    assert cells[2].drawn == 0 and cells[2].agreement is None and cells[2].interval is None
+
+
+def test_report_shows_progress_rates_and_caveats() -> None:
+    sample = [
+        SampledPair("n1", "0.99-1.00", 0.995, False),
+        SampledPair("n2", "0.99-1.00", 0.995, False),
+    ]
+    text = report_markdown(tally(sample, judged(("n1", "not_acceptable"))))
+    assert text.startswith("1 of 2 pairs labeled.")
+    assert "| 0.99-1.00 | not duplicate | 1 of 2 | 0 | 1 | 0 | 1 of 1 (100%) | 3% to 100% |" in text
+    assert "| 0.99-1.00 | duplicate | 0 of 0 | 0 | 0 | 0 | 0 of 0 (-) | - |" in text
+    assert "can't be pooled" in text

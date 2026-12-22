@@ -21,6 +21,8 @@ from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from kura.stats import clopper_pearson
+
 SEED = 20261212
 
 
@@ -152,3 +154,81 @@ def label(
     remaining = sum(1 for p in sample if p.id not in done)
     say(f"\n{len(sample) - remaining} of {len(sample)} labeled.")
     return remaining
+
+
+@dataclass(frozen=True)
+class Cell:
+    """Your judgments for one score band and one QQP label."""
+
+    band: str
+    qqp_duplicate: bool
+    drawn: int
+    acceptable: int
+    not_acceptable: int
+    unsure: int
+
+    @property
+    def judged(self) -> int:
+        """Pairs with a yes or no; unsure ones are left out of the rates."""
+        return self.acceptable + self.not_acceptable
+
+    @property
+    def agree(self) -> int:
+        """QQP's "duplicate" agrees with "acceptable", "not duplicate" with "not acceptable"."""
+        return self.acceptable if self.qqp_duplicate else self.not_acceptable
+
+    @property
+    def agreement(self) -> float | None:
+        return self.agree / self.judged if self.judged else None
+
+    @property
+    def interval(self) -> tuple[float, float] | None:
+        return clopper_pearson(self.agree, self.judged) if self.judged else None
+
+
+def tally(sample: Sequence[SampledPair], labels: dict[str, dict[str, str]]) -> list[Cell]:
+    """One Cell per band and QQP label, in band order, not duplicate first."""
+    cells = []
+    for band in BANDS:
+        for duplicate in (False, True):
+            ids = [p.id for p in sample if p.band == band.name and p.qqp_duplicate is duplicate]
+            judgments = [Judgment(labels[i]["judgment"]) for i in ids if i in labels]
+            cells.append(
+                Cell(
+                    band.name,
+                    duplicate,
+                    len(ids),
+                    judgments.count(Judgment.ACCEPTABLE),
+                    judgments.count(Judgment.NOT_ACCEPTABLE),
+                    judgments.count(Judgment.UNSURE),
+                )
+            )
+    return cells
+
+
+def report_markdown(cells: Sequence[Cell]) -> str:
+    """The table for docs, with the caveats it needs."""
+    labeled = sum(c.judged + c.unsure for c in cells)
+    drawn = sum(c.drawn for c in cells)
+    lines = [
+        f"{labeled} of {drawn} pairs labeled.",
+        "",
+        "| Score band | QQP label | Labeled | Acceptable | Not acceptable | Unsure "
+        "| QQP agrees with you | 95% interval |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for c in cells:
+        rate = "-" if c.agreement is None else f"{c.agreement:.0%}"
+        interval = "-" if c.interval is None else f"{c.interval[0]:.0%} to {c.interval[1]:.0%}"
+        name = "duplicate" if c.qqp_duplicate else "not duplicate"
+        lines.append(
+            f"| {c.band} | {name} | {c.judged + c.unsure} of {c.drawn} | {c.acceptable} "
+            f"| {c.not_acceptable} | {c.unsure} | {c.agree} of {c.judged} ({rate}) | {interval} |"
+        )
+    lines += [
+        "",
+        "Unsure answers are left out of the agreement rate. Bands are sampled at different "
+        "rates, so the rows can't be pooled into one figure without weighting. Intervals are "
+        "two-sided Clopper-Pearson; with 5 to 15 pairs per row they are wide.",
+    ]
+    return "\n".join(lines)
