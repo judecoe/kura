@@ -52,7 +52,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 ## Notes
 
-- **State:** 374 tests pass (`make check`) on the `week-3` branch. Every step is one commit. Tests need `make redis` first.
+- **State:** 386 tests pass (`make check`) on `main`. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
@@ -61,6 +61,5 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - **Why it bottoms out:** of the 31 tuning pairs labeled non-duplicate that score at least 0.999, several differ only in spacing before a question mark or in capitalization ("Why should I believe in god ?" / "...God?"). Others are context-dependent questions ("What will be the output of the following program?"), which really can't share an answer. So part of the floor is QQP label noise and part is real. The hand-checked sample is what measures this.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.
-- **Not yet implemented, though agreed in the plan:** component-level QQP split (week 3).
 - **Models:** the first test run downloads both embedding models (about 150 MB).
 - **Benchmarks:** commit before running so `meta.json` records a clean commit. Raw output is gzipped in `bench/results/`.
