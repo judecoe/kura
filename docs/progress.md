@@ -34,7 +34,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 - [x] `kura tune` (first QQP run: **no threshold meets the target**; see Notes)
 - [ ] **Jude decides** what follows from the QQP result (see Notes)
-- [ ] Hand-checked sample (~100 pairs)
+- [ ] Hand-checked sample (~100 pairs). Sample drawn (`docs/hand_check_sample.jsonl`, 100 tuning-set pairs) and labeling tool built. **Jude labels**: `uv run python scripts/hand_check.py label`. Then the report (step 3).
 - [ ] Workload generator
 
 ## Week 4
