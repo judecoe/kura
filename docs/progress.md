@@ -7,7 +7,7 @@ Update at the end of every session. Check items off only when tests pass.
 The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisions.md).
 
 - [ ] Test call to Gemini 2.5 Flash-Lite to confirm it accepts temperature 0. Needs an API key. Blocks the final runs only.
-- [ ] Should prompts that differ only in case, accents or spacing be allowed to hit? The model scores them 1.0, so no threshold can separate them. They hit today. **Jude decides**, ideally before `kura tune`.
+- [ ] Should prompts that differ only in case, accents or spacing be allowed to hit? The model scores them 1.0, so no threshold can separate them. **No longer urgent:** v1 ships no semantic threshold, so nothing hits semantically. Revisit if the semantic cache comes back.
 - [ ] Confirm QQP license. **Unresolved**: Quora's page refuses automated fetches. Jude to check in a browser before publishing any question text.
 
 ## Week 1
@@ -33,7 +33,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 ## Week 3
 
 - [x] `kura tune` (first QQP run: **no threshold meets the target**; see Notes)
-- [ ] **Jude decides** what follows from the QQP result (see Notes)
+- [x] Decided what follows from the QQP result: v1 ships without a semantic threshold (December 23, 2026; see decisions.md)
 - [x] Hand-checked sample (100 pairs, labeled blind by Jude on December 23, 2026; `docs/hand_check_labels.jsonl`, report in `docs/hand_check_report.json`). Result in Notes.
 - [ ] Workload generator
 
@@ -52,6 +52,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 ## Notes
 
+- **v1 decision (December 23, 2026):** v1 ships the exact cache and coalescing. The semantic cache and `kura tune` ship as tooling, with semantic mode off by default (`KURA_CACHE_MODE=exact`), because no threshold was verified. The write-up answers design questions 1 and 4 with "no" and explains why. Ways to change that are later-stage proposals.
 - **State:** 386 tests pass (`make check`) on `main`. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.

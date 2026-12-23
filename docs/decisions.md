@@ -358,3 +358,23 @@ One entry per decision: what was decided, what else was considered, and why. New
   - Lower down, QQP's "duplicate" often isn't an acceptable answer. That matters for any threshold below 0.95.
   - None of this changes the near-miss floor of 0.999, which doesn't depend on QQP labels. At 0.999, 0.07% of tuning pairs hit.
 - **Not done:** tuning on corrected labels. That would change the method and need much more labeling (368 checked pairs with no errors to bound one cell at 1%). It goes to Jude as an option, not into the code.
+
+## 2026-12-23: v1 ships without a semantic threshold
+
+- **Decision:** v1 ships the exact-match cache and coalescing. The semantic cache and `kura tune` ship as tooling, but semantic mode stays off by default and no threshold is committed. The near-miss regression test is meant to run "at the shipped threshold", and there isn't one, so it waits until a threshold exists.
+- **Why:**
+  - With MiniLM, no threshold meets the correctness target on QQP labels (lowest upper bound 7.8%).
+  - The hand-checked sample shows QQP overstates false hits near the top, but it is too small to verify any threshold.
+  - Above all, the near-miss rule needs a threshold of 0.999 whatever the labels say. At 0.999, 0.07% of tuning pairs hit, so a verified semantic cache would add almost nothing over exact matching.
+  - Per the hard rules, neither the target nor the near-miss rule is loosened.
+- **For the write-up:**
+  - Design question 1: no threshold meets the target.
+  - Design question 4: semantic caching doesn't justify its overhead under these rules.
+  - Design question 3: negation and swapped comparisons (up to 0.999) set the floor, and QQP's label noise sets the 6-9% false-hit floor near the top.
+  - All three are acceptable outcomes under the design.
+- **Alternatives (later-stage proposals, not v1):**
+  - Correcting labels at scale. Verifying one cell at 1% takes 368 checked pairs with no errors.
+  - A check that blocks hits when numbers or negation differ.
+  - A second-stage model to confirm matches.
+  - A different embedding model. bge-small already missed the overhead budget.
+- **Still in v1:** the workload generator and the benchmarks, which measure the exact cache against no cache, and the semantic cache's overhead as resource use.
