@@ -34,7 +34,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 - [x] `kura tune` (first QQP run: **no threshold meets the target**; see Notes)
 - [ ] **Jude decides** what follows from the QQP result (see Notes)
-- [ ] Hand-checked sample (~100 pairs). Sample drawn (`docs/hand_check_sample.jsonl`, 100 tuning-set pairs) and labeling tool built. **Jude labels**: `uv run python scripts/hand_check.py label`. Then `uv run python scripts/hand_check.py report`, which prints agreement with QQP by score band and writes `docs/hand_check_report.json`.
+- [x] Hand-checked sample (100 pairs, labeled blind by Jude on December 23, 2026; `docs/hand_check_labels.jsonl`, report in `docs/hand_check_report.json`). Result in Notes.
 - [ ] Workload generator
 
 ## Week 4
@@ -59,6 +59,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - **Full index on the Mac (informational, not the budget):** pooled p95 is 12.6 ms with a full index and 11.1 ms with an empty one, three runs each at 16 concurrent. No semantic lookup timed out while measuring.
 - **QQP tune result (`bench/results/tune-20261222T054047Z`): target not met.** No threshold from 0.500 to 1.000 meets it on the tuning half. The lowest upper bound anywhere is 7.8% (0.987: 284 false hits in 4,086). The false-hit rate stays at 6-9% even at 0.995 and above. The near-miss rule would need 0.999, where held-out has 23 false hits in 168 (upper bound 19.8%). No `kura.env` was written, so the semantic cache has no shipped threshold.
 - **Why it bottoms out:** of the 31 tuning pairs labeled non-duplicate that score at least 0.999, several differ only in spacing before a question mark or in capitalization ("Why should I believe in god ?" / "...God?"). Others are context-dependent questions ("What will be the output of the following program?"), which really can't share an answer. So part of the floor is QQP label noise and part is real. The hand-checked sample is what measures this.
+- **Hand-checked sample result:** At 0.98 and above, Jude judged 17 of the 30 pairs QQP calls "not duplicate" acceptable (9 of 15 at 0.99-1.00, 8 of 15 at 0.98-0.99), and all 20 QQP duplicates acceptable. So QQP overstates false hits near the top. At 0.99 and above the corrected point estimate is about 2.8% instead of 6.9%. But with only 10 duplicates checked per band, the interval on QQP's duplicate labels runs up to 31%, so the sample can't verify any threshold. Showing a 1% error rate on those labels would take 368 checked pairs with no errors. Lower down, QQP's "duplicate" is a poor stand-in for "acceptable": only 3 of 15 duplicates below 0.95 were judged acceptable.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.
 - **Models:** the first test run downloads both embedding models (about 150 MB).

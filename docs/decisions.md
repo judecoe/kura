@@ -338,3 +338,23 @@ One entry per decision: what was decided, what else was considered, and why. New
 
 - **What this means:** On QQP labels, MiniLM can't reach a 5% false-hit rate at any threshold. That answers design question 1, and it holds although MiniLM was trained on QQP, which should have flattered it. Per the hard rules, the target is not loosened and no threshold ships.
 - **Open for Jude:** what to do next. Every option is new scope or new data, so none was started.
+
+## 2026-12-23: Hand-checked sample: QQP overstates false hits at the top, but the sample can't verify a threshold
+
+- **Result:** Jude labeled all 100 pairs blind. Two checks support that: the labels file is in the tool's presentation order, and no single score cutoff explains more than 79 of the 100 judgments.
+
+  | Score band | QQP "not duplicate" judged acceptable | QQP "duplicate" judged acceptable |
+  |---|---|---|
+  | 0.99-1.00 | 9 of 15 (95% interval 32-84%) | 10 of 10 (69-100%) |
+  | 0.98-0.99 | 8 of 15 (27-79%) | 10 of 10 (69-100%) |
+  | 0.95-0.98 | 5 of 10 | 5 of 10 |
+  | 0.90-0.95 | 0 of 5 | 2 of 5 |
+  | 0.80-0.90 | 0 of 5 | 1 of 5 |
+  | below 0.80 | 0 of 5 | 0 of 5 |
+
+- **What this means:**
+  - Most of the false-hit floor near the top is label noise: more than half of QQP's top-scoring "not duplicate" pairs would have been acceptable hits.
+  - Weighting each cell by its band's tuning-set counts, the corrected false-hit rate at 0.99 and above is about 2.8%, against 6.9% on QQP labels. That is a point estimate only. The duplicate side's interval (0 errors in 10, upper bound 31%) is too wide to verify anything.
+  - Lower down, QQP's "duplicate" often isn't an acceptable answer. That matters for any threshold below 0.95.
+  - None of this changes the near-miss floor of 0.999, which doesn't depend on QQP labels. At 0.999, 0.07% of tuning pairs hit.
+- **Not done:** tuning on corrected labels. That would change the method and need much more labeling (368 checked pairs with no errors to bound one cell at 1%). It goes to Jude as an option, not into the code.
