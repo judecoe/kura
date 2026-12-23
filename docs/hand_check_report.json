@@ -1,0 +1,158 @@
+[
+  {
+    "band": "0.99-1.00",
+    "qqp_duplicate": false,
+    "drawn": 15,
+    "acceptable": 9,
+    "not_acceptable": 6,
+    "unsure": 0,
+    "agreement": 0.4,
+    "interval": [
+      0.16336432385951338,
+      0.6771302337937184
+    ]
+  },
+  {
+    "band": "0.99-1.00",
+    "qqp_duplicate": true,
+    "drawn": 10,
+    "acceptable": 10,
+    "not_acceptable": 0,
+    "unsure": 0,
+    "agreement": 1.0,
+    "interval": [
+      0.6915028921812392,
+      1.0
+    ]
+  },
+  {
+    "band": "0.98-0.99",
+    "qqp_duplicate": false,
+    "drawn": 15,
+    "acceptable": 8,
+    "not_acceptable": 7,
+    "unsure": 0,
+    "agreement": 0.4666666666666667,
+    "interval": [
+      0.21266672951930787,
+      0.7341386527226033
+    ]
+  },
+  {
+    "band": "0.98-0.99",
+    "qqp_duplicate": true,
+    "drawn": 10,
+    "acceptable": 10,
+    "not_acceptable": 0,
+    "unsure": 0,
+    "agreement": 1.0,
+    "interval": [
+      0.6915028921812392,
+      1.0
+    ]
+  },
+  {
+    "band": "0.95-0.98",
+    "qqp_duplicate": false,
+    "drawn": 10,
+    "acceptable": 5,
+    "not_acceptable": 5,
+    "unsure": 0,
+    "agreement": 0.5,
+    "interval": [
+      0.18708602844739863,
+      0.8129139715526013
+    ]
+  },
+  {
+    "band": "0.95-0.98",
+    "qqp_duplicate": true,
+    "drawn": 10,
+    "acceptable": 5,
+    "not_acceptable": 5,
+    "unsure": 0,
+    "agreement": 0.5,
+    "interval": [
+      0.18708602844739863,
+      0.8129139715526013
+    ]
+  },
+  {
+    "band": "0.90-0.95",
+    "qqp_duplicate": false,
+    "drawn": 5,
+    "acceptable": 0,
+    "not_acceptable": 5,
+    "unsure": 0,
+    "agreement": 1.0,
+    "interval": [
+      0.4781762498950184,
+      1.0
+    ]
+  },
+  {
+    "band": "0.90-0.95",
+    "qqp_duplicate": true,
+    "drawn": 5,
+    "acceptable": 2,
+    "not_acceptable": 3,
+    "unsure": 0,
+    "agreement": 0.4,
+    "interval": [
+      0.05274495052631692,
+      0.8533672003653268
+    ]
+  },
+  {
+    "band": "0.80-0.90",
+    "qqp_duplicate": false,
+    "drawn": 5,
+    "acceptable": 0,
+    "not_acceptable": 5,
+    "unsure": 0,
+    "agreement": 1.0,
+    "interval": [
+      0.4781762498950184,
+      1.0
+    ]
+  },
+  {
+    "band": "0.80-0.90",
+    "qqp_duplicate": true,
+    "drawn": 5,
+    "acceptable": 1,
+    "not_acceptable": 4,
+    "unsure": 0,
+    "agreement": 0.2,
+    "interval": [
+      0.005050763379468054,
+      0.7164179361180893
+    ]
+  },
+  {
+    "band": "below 0.80",
+    "qqp_duplicate": false,
+    "drawn": 5,
+    "acceptable": 0,
+    "not_acceptable": 5,
+    "unsure": 0,
+    "agreement": 1.0,
+    "interval": [
+      0.4781762498950184,
+      1.0
+    ]
+  },
+  {
+    "band": "below 0.80",
+    "qqp_duplicate": true,
+    "drawn": 5,
+    "acceptable": 0,
+    "not_acceptable": 5,
+    "unsure": 0,
+    "agreement": 0.0,
+    "interval": [
+      0.0,
+      0.5218237501049814
+    ]
+  }
+]
