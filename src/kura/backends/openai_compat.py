@@ -14,6 +14,14 @@ from pydantic import ValidationError
 from kura.backends.base import BackendError, BackendTimeoutError
 from kura.schemas import ChatCompletionRequest, ChatCompletionResponse
 
+# httpx's pool checks every connection it holds on each request, so one large pool is
+# slow: with 64 open connections it managed about 125 requests/s. Several small ones
+# stay fast. Idle connections are kept up to the maximum, because each closed one holds
+# its local port for a while (about 30 s on macOS), and ports run out under load.
+CLIENTS = 8
+CONNECTIONS_PER_CLIENT = 16
+MAX_CONNECTIONS = CLIENTS * CONNECTIONS_PER_CLIENT  # past this, requests wait
+
 _MAX_ERROR_CHARS = 500
 
 
@@ -38,10 +46,23 @@ class OpenAICompatibleBackend:
         self._owns_client = client is None
         if client is None:
             headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-            client = httpx.AsyncClient(
-                base_url=base_url.rstrip("/"), headers=headers, timeout=httpx.Timeout(timeout_s)
-            )
-        self._client = client
+            tls = httpx.create_ssl_context()  # slow to build, so shared
+            self._clients = [
+                httpx.AsyncClient(
+                    base_url=base_url.rstrip("/"),
+                    headers=headers,
+                    timeout=httpx.Timeout(timeout_s),
+                    limits=httpx.Limits(
+                        max_connections=CONNECTIONS_PER_CLIENT,
+                        max_keepalive_connections=CONNECTIONS_PER_CLIENT,
+                    ),
+                    verify=tls,
+                )
+                for _ in range(CLIENTS)
+            ]
+        else:
+            self._clients = [client]
+        self._in_flight = [0] * len(self._clients)  # calls running on each client
 
     @property
     def name(self) -> str:
@@ -52,7 +73,7 @@ class OpenAICompatibleBackend:
 
     async def complete(self, request: ChatCompletionRequest) -> ChatCompletionResponse:
         try:
-            response = await self._client.post("/chat/completions", json=request.wire_body())
+            response = await self._post(request)
         except httpx.TimeoutException as exc:
             raise BackendTimeoutError(f"{self._name}: timed out ({type(exc).__name__})") from exc
         except httpx.TransportError as exc:
@@ -78,9 +99,20 @@ class OpenAICompatibleBackend:
                 retryable=False,
             ) from exc
 
+    async def _post(self, request: ChatCompletionRequest) -> httpx.Response:
+        """Send the request on the least busy client. Ties go to the first, so light
+        load keeps reusing the same few connections."""
+        i = self._in_flight.index(min(self._in_flight))
+        self._in_flight[i] += 1
+        try:
+            return await self._clients[i].post("/chat/completions", json=request.wire_body())
+        finally:
+            self._in_flight[i] -= 1
+
     async def aclose(self) -> None:
         if self._owns_client:
-            await self._client.aclose()
+            for client in self._clients:
+                await client.aclose()
 
 
 def _error_message(response: httpx.Response) -> str:

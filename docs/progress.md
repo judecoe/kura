@@ -39,7 +39,9 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 
 ## Week 4
 
-- [ ] Latency and load benchmarks, including replaying the workload streams (no cache against exact cache)
+- [x] Workload replay benchmark (`bench/replay.py`; first Mac results in Notes)
+- [x] Fix failed requests at 64 concurrent (see Notes)
+- [ ] Final latency and load benchmarks (the budget runs on the PC, with the connection fixes in)
 - [ ] Dockerfile and the gateway service in `compose.yaml`
 - [ ] Draft write-up
 
@@ -54,8 +56,8 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 ## Notes
 
 - **v1 decision (December 23, 2026):** v1 ships the exact cache and coalescing. The semantic cache and `kura tune` ship as tooling, with semantic mode off by default (`KURA_CACHE_MODE=exact`), because no threshold was verified. The write-up answers design questions 1 and 4 with "no" and explains why. Ways to change that are later-stage proposals.
-- **State:** 401 tests pass (`make check`) on `main`. Every step is one commit. Tests need `make redis` first.
-- **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
+- **State:** 418 tests pass (`make check`) on `main`. Next up: the Dockerfile and the gateway service in `compose.yaml`. Every step is one commit. Tests need `make redis` first.
+- **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1 for the December 13 runs, 27.3.1 by December 30). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
 - **Full index on the Mac (informational, not the budget):** pooled p95 is 12.6 ms with a full index and 11.1 ms with an empty one, three runs each at 16 concurrent. No semantic lookup timed out while measuring.
@@ -63,6 +65,13 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - **Why it bottoms out:** of the 31 tuning pairs labeled non-duplicate that score at least 0.999, several differ only in spacing before a question mark or in capitalization. Others are context-dependent questions (ones that refer to a program or picture the text doesn't include), which really can't share an answer. So part of the floor is QQP label noise and part is real. The hand-checked sample is what measures this.
 - **Hand-checked sample result:** At 0.98 and above, Jude judged 17 of the 30 pairs QQP calls "not duplicate" acceptable (9 of 15 at 0.99-1.00, 8 of 15 at 0.98-0.99), and all 20 QQP duplicates acceptable. So QQP overstates false hits near the top. At 0.99 and above the corrected point estimate is about 2.8% instead of 6.9%. But with only 10 duplicates checked per band, the interval on QQP's duplicate labels runs up to 31%, so the sample can't verify any threshold. Showing a 1% error rate on those labels would take 368 checked pairs with no errors. Lower down, QQP's "duplicate" is a poor stand-in for "acceptable": only 3 of 15 duplicates below 0.95 were judged acceptable.
 - **Workload ceilings (not cache results):** requests repeating an earlier prompt exactly / repeating its intent in either wording: low 36.6% / 48.1%, medium 57.4% / 65.2%, high 81.1% / 84.6%. The gap (11.6, 7.8 and 3.6 points) is the most a perfect semantic cache could add. It depends on the assumed Zipf exponents and 30% paraphrase share.
+- **Replay at 16 concurrent (`bench/results/replay-20261230T192311Z`, Mac, one run):** the exact cache served almost every repeat it could: 36.5% (low), 57.4% (medium), 81.1% (high). Throughput with the cache / without: 440 / 291, 633 / 291 and 1,146 / 293 requests/s. Latency and throughput gains depend on the fake 50 ms backend.
+- **Fixed: failed requests at 64 concurrent.** Before (`replay-20261230T183620Z`), 1,189 of 10,000 requests failed on the low stream. The gateway kept opening connections to the backend and Redis until the machine ran out of ports. After, none of the 60,000 requests sent through the gateway at 64 failed. See decisions.md.
+- **Limit found: one gateway process handles about 1,000 requests/s on the Mac.** 64 concurrent with a 50 ms backend asks for more, so work queues and 40-55% of Redis lookups pass their 10 ms limit. Requests still succeed, but:
+  - the cache serves less than it could: 21% of 36.6% (low), 30% of 57.4% (medium), 61% of 81.1% (high);
+  - on low and medium, the exact cache lowers throughput: 766 / 996 and 700 / 922 requests/s with / without it.
+  - With a 200 ms backend (`replay-20261230T190225Z`), 64 concurrent stays under the limit on low: 2% of lookups timed out and the cache served 36.4% of 36.6%. On high (932 requests/s), 10% timed out.
+- **`overhead_ms` misses connection costs:** time spent in the gateway's own HTTP client counts as backend time. At 16 concurrent the client-side cross-check shows no gap without the semantic cache, but at 64 it hid about 35 ms.
 - **QQP text in git history:** the docs quoted a few QQP questions until December 30, 2026, and the repo is public. They are gone from the files but still in the history. Whether that matters depends on the license.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.

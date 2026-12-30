@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Callable
 from typing import Any
@@ -6,7 +7,7 @@ import httpx
 import pytest
 
 from kura.backends.base import Backend, BackendError, BackendTimeoutError
-from kura.backends.openai_compat import OpenAICompatibleBackend
+from kura.backends.openai_compat import CLIENTS, OpenAICompatibleBackend
 from kura.schemas import ChatCompletionRequest
 
 pytestmark = pytest.mark.anyio
@@ -131,11 +132,42 @@ async def test_owned_client_sends_bearer_token_and_closes() -> None:
     b = OpenAICompatibleBackend(
         name="paid", base_url="http://upstream/v1/", models={}, timeout_s=1.0, api_key="sk-test"
     )
-    client = b._client
-    assert client.headers["Authorization"] == "Bearer sk-test"
-    assert str(client.base_url) == "http://upstream/v1/"
+    clients = b._clients
+    for client in clients:
+        assert client.headers["Authorization"] == "Bearer sk-test"
+        assert str(client.base_url) == "http://upstream/v1/"
     await b.aclose()
-    assert client.is_closed
+    assert all(client.is_closed for client in clients)
+
+
+async def test_calls_go_to_the_least_busy_client() -> None:
+    release, all_sent = asyncio.Event(), asyncio.Event()
+    used: list[int] = []
+
+    def client(i: int) -> httpx.AsyncClient:
+        async def handler(r: httpx.Request) -> httpx.Response:
+            used.append(i)
+            if len(used) == 2 * CLIENTS:
+                all_sent.set()
+            await release.wait()
+            return httpx.Response(200, json=OK_BODY)
+
+        return httpx.AsyncClient(
+            base_url="http://upstream/v1", transport=httpx.MockTransport(handler)
+        )
+
+    b = OpenAICompatibleBackend(name="x", base_url="http://u", models={}, timeout_s=1.0)
+    await b.aclose()
+    b._clients = [client(i) for i in range(CLIENTS)]
+    n = CLIENTS
+    calls = [asyncio.create_task(b.complete(request())) for _ in range(2 * n)]
+    async with asyncio.timeout(5):
+        await all_sent.wait()
+    assert sorted(used) == sorted([*range(n), *range(n)])
+    calls[3].cancel()  # must not count as busy forever
+    release.set()
+    await asyncio.gather(*calls, return_exceptions=True)
+    assert b._in_flight == [0] * n
 
 
 async def test_injected_client_is_not_closed() -> None:

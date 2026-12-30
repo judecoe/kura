@@ -1,0 +1,53 @@
+{
+  "benchmark": "replay",
+  "started_utc": "20261230T190225Z",
+  "seed": 20261212,
+  "catalog_size": 10000,
+  "paraphrase_share": 0.3,
+  "streams": {
+    "low": {
+      "exponent": 0.6,
+      "requests": 10000,
+      "distinct_intents": 5186,
+      "distinct_prompts": 6344,
+      "exact_repeat_share": 0.3656,
+      "intent_repeat_share": 0.4814,
+      "sha256": "1e91019c6df1271c7b7c2a63f55c4a51b224414e6d8d0edf8cab9f84d32c060f"
+    },
+    "high": {
+      "exponent": 1.2,
+      "requests": 10000,
+      "distinct_intents": 1540,
+      "distinct_prompts": 1895,
+      "exact_repeat_share": 0.8105,
+      "intent_repeat_share": 0.846,
+      "sha256": "b1f282e2fda370cf42a9b81a7afd33d0a0c5ab80890ae6a28de09b6ae9c94e6e"
+    }
+  },
+  "upstream_delay_ms": 200.0,
+  "concurrency": [
+    64
+  ],
+  "warmup_requests_per_arm": 200,
+  "exact_cache": "redis",
+  "problems": [],
+  "git": {
+    "commit": "2ecd672407c6b8440e3d63778f44c7be0b53e001",
+    "dirty": false
+  },
+  "machine": {
+    "cpu": "Apple M1 Pro",
+    "platform": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "cpu_count": 8,
+    "python": "3.13.2"
+  },
+  "packages": {
+    "fastapi": "0.168.0",
+    "uvicorn": "0.56.0",
+    "httpx": "0.29.0",
+    "pydantic": "2.14.4",
+    "redis": "8.2.1"
+  },
+  "notes": "Client, gateway, upstream and Redis share one machine. The upstream waits a fixed time and returns a short fake answer, so latency and throughput gains from hits scale with that delay and are not savings on a real model."
+}
