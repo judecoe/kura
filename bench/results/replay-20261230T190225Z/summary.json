@@ -1,0 +1,256 @@
+[
+  {
+    "level": "low",
+    "concurrency": 64,
+    "arm": "direct",
+    "requests": 10000,
+    "errors": 0,
+    "outcomes": {},
+    "served_by_cache_share": 0.0,
+    "exact_repeat_share": 0.3656,
+    "throughput_rps": 298.0,
+    "latency_ms": {
+      "p50": 209.59,
+      "p95": 231.646,
+      "p99": 243.316,
+      "mean": 213.299,
+      "n": 10000
+    },
+    "latency_by_outcome_ms": {},
+    "overhead_by_outcome_ms": {},
+    "cache_errors": {},
+    "cache_failures_logged": 0
+  },
+  {
+    "level": "low",
+    "concurrency": 64,
+    "arm": "no_cache",
+    "requests": 10000,
+    "errors": 0,
+    "outcomes": {
+      "bypass": 10000
+    },
+    "served_by_cache_share": 0.0,
+    "exact_repeat_share": 0.3656,
+    "throughput_rps": 305.0,
+    "latency_ms": {
+      "p50": 204.511,
+      "p95": 223.154,
+      "p99": 262.496,
+      "mean": 208.507,
+      "n": 10000
+    },
+    "latency_by_outcome_ms": {
+      "bypass": {
+        "p50": 204.511,
+        "p95": 223.154,
+        "p99": 262.496,
+        "mean": 208.507,
+        "n": 10000
+      }
+    },
+    "overhead_by_outcome_ms": {
+      "bypass": {
+        "p50": 0.2,
+        "p95": 0.484,
+        "p99": 1.94,
+        "mean": 0.312,
+        "n": 10000
+      }
+    },
+    "cache_errors": {},
+    "cache_failures_logged": 0
+  },
+  {
+    "level": "low",
+    "concurrency": 64,
+    "arm": "exact",
+    "requests": 10000,
+    "errors": 0,
+    "outcomes": {
+      "coalesced": 44,
+      "exact_hit": 3595,
+      "miss": 6361
+    },
+    "served_by_cache_share": 0.3639,
+    "exact_repeat_share": 0.3656,
+    "throughput_rps": 466.5,
+    "latency_ms": {
+      "p50": 204.13,
+      "p95": 221.002,
+      "p99": 249.018,
+      "mean": 135.848,
+      "n": 10000
+    },
+    "latency_by_outcome_ms": {
+      "coalesced": {
+        "p50": 94.583,
+        "p95": 203.508,
+        "p99": 205.031,
+        "mean": 107.334,
+        "n": 44
+      },
+      "exact_hit": {
+        "p50": 3.129,
+        "p95": 8.452,
+        "p99": 12.471,
+        "mean": 3.895,
+        "n": 3595
+      },
+      "miss": {
+        "p50": 206.282,
+        "p95": 226.791,
+        "p99": 299.124,
+        "mean": 210.621,
+        "n": 6361
+      }
+    },
+    "overhead_by_outcome_ms": {
+      "exact_hit": {
+        "p50": 1.669,
+        "p95": 5.021,
+        "p99": 7.02,
+        "mean": 2.139,
+        "n": 3595
+      },
+      "miss": {
+        "p50": 1.663,
+        "p95": 9.581,
+        "p99": 19.134,
+        "mean": 2.791,
+        "n": 6361
+      }
+    },
+    "cache_errors": {
+      "exact_get:TimeoutError": 197
+    },
+    "cache_failures_logged": 494
+  },
+  {
+    "level": "high",
+    "concurrency": 64,
+    "arm": "direct",
+    "requests": 10000,
+    "errors": 0,
+    "outcomes": {},
+    "served_by_cache_share": 0.0,
+    "exact_repeat_share": 0.8105,
+    "throughput_rps": 295.1,
+    "latency_ms": {
+      "p50": 210.062,
+      "p95": 241.045,
+      "p99": 290.361,
+      "mean": 215.099,
+      "n": 10000
+    },
+    "latency_by_outcome_ms": {},
+    "overhead_by_outcome_ms": {},
+    "cache_errors": {},
+    "cache_failures_logged": 0
+  },
+  {
+    "level": "high",
+    "concurrency": 64,
+    "arm": "no_cache",
+    "requests": 10000,
+    "errors": 0,
+    "outcomes": {
+      "bypass": 10000
+    },
+    "served_by_cache_share": 0.0,
+    "exact_repeat_share": 0.8105,
+    "throughput_rps": 306.8,
+    "latency_ms": {
+      "p50": 204.46,
+      "p95": 218.495,
+      "p99": 255.214,
+      "mean": 207.516,
+      "n": 10000
+    },
+    "latency_by_outcome_ms": {
+      "bypass": {
+        "p50": 204.46,
+        "p95": 218.495,
+        "p99": 255.214,
+        "mean": 207.516,
+        "n": 10000
+      }
+    },
+    "overhead_by_outcome_ms": {
+      "bypass": {
+        "p50": 0.204,
+        "p95": 0.529,
+        "p99": 2.28,
+        "mean": 0.309,
+        "n": 10000
+      }
+    },
+    "cache_errors": {},
+    "cache_failures_logged": 0
+  },
+  {
+    "level": "high",
+    "concurrency": 64,
+    "arm": "exact",
+    "requests": 10000,
+    "errors": 0,
+    "outcomes": {
+      "coalesced": 315,
+      "exact_hit": 7377,
+      "miss": 2308
+    },
+    "served_by_cache_share": 0.7692,
+    "exact_repeat_share": 0.8105,
+    "throughput_rps": 932.0,
+    "latency_ms": {
+      "p50": 11.545,
+      "p95": 244.251,
+      "p99": 269.305,
+      "mean": 67.023,
+      "n": 10000
+    },
+    "latency_by_outcome_ms": {
+      "coalesced": {
+        "p50": 233.784,
+        "p95": 311.531,
+        "p99": 428.045,
+        "mean": 229.903,
+        "n": 315
+      },
+      "exact_hit": {
+        "p50": 9.596,
+        "p95": 16.478,
+        "p99": 20.919,
+        "mean": 9.277,
+        "n": 7377
+      },
+      "miss": {
+        "p50": 221.174,
+        "p95": 263.501,
+        "p99": 399.371,
+        "mean": 229.365,
+        "n": 2308
+      }
+    },
+    "overhead_by_outcome_ms": {
+      "exact_hit": {
+        "p50": 4.489,
+        "p95": 9.221,
+        "p99": 13.243,
+        "mean": 4.647,
+        "n": 7377
+      },
+      "miss": {
+        "p50": 5.744,
+        "p95": 20.571,
+        "p99": 31.879,
+        "mean": 8.506,
+        "n": 2308
+      }
+    },
+    "cache_errors": {
+      "exact_get:TimeoutError": 965
+    },
+    "cache_failures_logged": 1658
+  }
+]

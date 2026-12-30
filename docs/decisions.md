@@ -413,3 +413,20 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Alternative:** One shared client, as before.
 - **Why:** httpx's pool scans every connection on every request. With 64 connections the shared client managed 105 requests/s against 911, so the benchmark was measuring itself.
 - **Effect on the budget setup (16 concurrent, Mac):** none visible. p95 overhead was 13.8 and 11.8 ms with the shared client, and 14.0 and 14.1 ms with one each.
+
+## 2026-12-30: Stop running out of ports at 64 concurrent
+
+- **What happened:** In the first replay run, 1,189 of 10,000 requests failed at 64 concurrent with the exact cache on. The backend client kept 20 idle connections (httpx's default) and opened a new one for most requests above that. Every timed-out Redis lookup also dropped its connection. Each closed connection holds a port for about 30 s, and the machine ran out. Opening them also blocked the event loop for about 0.7 ms each, which caused more timeouts.
+- **Decision:**
+  - The backend uses 8 httpx clients with 16 connections each, all kept open, and sends each call to the least busy one. Past 128 calls, requests wait.
+  - A Redis command whose caller gave up runs to its end in the background, so its connection goes back to the pool clean. At most 256 commands wait or run at once; past that, lookups fail open immediately.
+  - A Redis connection may take 1 s to connect or reply before it is dropped. The 10 ms limit on a lookup is unchanged.
+- **Alternatives:**
+  - One httpx client with 100 idle connections. Its pool checks every connection on every request, and it fell to about 125 requests/s.
+  - Round-robin over the clients. LLM calls vary a lot in length, so one client could fill up while others sit idle.
+  - aiohttp, a new dependency.
+  - Raising the 10 ms limit. That would hide the problem and slow down requests when Redis is really down.
+  - 16 Redis connections instead of 64. No benefit in the comparison, so it stays at 64.
+- **Result:** No failures at 64, and about 360 ports held after a run instead of 14,450. The budget setup at 16 (Mac, three alternating pairs) has a pooled p95 of 13.6 ms, against 17.3 ms before.
+- **Tradeoff:** At 64 with a 50 ms backend, the medium and high streams are served less from the cache than before the fix (30% against 54%, 61% against 76%). Likely reason: slow backend connections used to hold the gateway back, and now it reaches its CPU limit, where lookups time out.
+- **Tests:** They count connections, because running out of ports takes about 10,000 requests. The old code opened 1,848 Redis connections for 1,500 requests.
