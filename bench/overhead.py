@@ -22,130 +22,33 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import gzip
 import json
-import os
 import random
-import shutil
-import socket
-import subprocess
 import sys
-import time
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from typing import IO, Any
+from typing import Any
 
-import httpx
-
-from kura.benchmarking import Arm, Sample, machine_info, require_all_misses, summarize
+from kura.benchmarking import Arm, Sample, git_state, machine_info, require_all_misses, summarize
 from kura.embedding import MODELS
+from kura.testing.harness import (
+    MODEL,
+    free_port,
+    gzip_file,
+    make_bodies,
+    read_gateway_log,
+    run_level,
+    start_server,
+    wait_healthy,
+)
 
 SEED = 20261212
-MODEL = "fake-model"
 WARMUP_REQUESTS = 200
 FILL_CONCURRENCY = 32
 FILL_EXTRA = 1.05  # a few writes may fail, so send more than the capacity
 DEFAULT_REQUESTS = {1: 500, 4: 1000, 16: 2000}
-_VOCAB_TEXT = (
-    "how what why when which best way to learn use fix install configure python docker linux "
-    "git api cache memory error server database query index thread lock file network test "
-    "deploy build version update performance latency model token request response"
-)
-VOCAB = tuple(_VOCAB_TEXT.split())
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port: int = s.getsockname()[1]
-        return port
-
-
-def start_server(
-    app: str, port: int, env: dict[str, str], log: IO[bytes]
-) -> subprocess.Popen[bytes]:
-    cmd = [
-        sys.executable, "-m", "uvicorn", app, "--factory",
-        "--host", "127.0.0.1", "--port", str(port),
-        "--no-access-log", "--log-level", "warning",
-    ]  # fmt: skip
-    return subprocess.Popen(cmd, env={**os.environ, **env}, stdout=log, stderr=log)
-
-
-def wait_healthy(port: int, timeout_s: float = 30.0) -> None:
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1.0).status_code == 200:
-                return
-        except httpx.TransportError:
-            pass
-        time.sleep(0.1)
-    raise RuntimeError(f"server on port {port} did not become healthy")
-
-
-def make_bodies(rng: random.Random, tag: str, n: int) -> list[dict[str, Any]]:
-    """n unique prompts of ~10 words (QQP's median question length)."""
-    return [
-        {
-            "model": MODEL,
-            "messages": [
-                {"role": "user", "content": f"[{tag}-{i}] " + " ".join(rng.choices(VOCAB, k=9))}
-            ],
-            "temperature": 0,
-        }
-        for i in range(n)
-    ]
-
-
-async def run_level(
-    url: str, bodies: list[dict[str, Any]], concurrency: int
-) -> tuple[list[tuple[float, int, httpx.Headers]], float]:
-    """Closed loop: `concurrency` workers each send one request at a time."""
-    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
-    for body in bodies:
-        queue.put_nowait(body)
-    results: list[tuple[float, int, httpx.Headers]] = []
-    limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
-    async with httpx.AsyncClient(limits=limits, timeout=30.0) as client:
-
-        async def worker() -> None:
-            while True:
-                try:
-                    body = queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    return
-                start = time.perf_counter()
-                try:
-                    response = await client.post(url, json=body)
-                    status, headers = response.status_code, response.headers
-                except httpx.HTTPError:
-                    status, headers = 0, httpx.Headers()
-                results.append(((time.perf_counter() - start) * 1000, status, headers))
-
-        start = time.perf_counter()
-        await asyncio.gather(*(worker() for _ in range(concurrency)))
-        wall = time.perf_counter() - start
-    return results, wall
-
-
-def read_gateway_log(log_path: Path) -> tuple[dict[str, dict[str, Any]], int]:
-    """Request events by request ID, plus how many cache operations failed. The
-    count includes background writes, which belong to no single request."""
-    requests: dict[str, dict[str, Any]] = {}
-    cache_failures = 0
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("logger") == "kura.request" and event.get("overhead_ms") is not None:
-            requests[event["request_id"]] = event
-        elif event.get("logger") == "kura.cache":
-            cache_failures += 1
-    return requests, cache_failures
 
 
 def with_log_fields(sample: Sample, event: dict[str, Any] | None) -> Sample:
@@ -165,17 +68,6 @@ def require_full_index(sent: int, log_path: Path, capacity: int) -> int:
     if stored < capacity:
         raise RuntimeError(f"only {stored} entries stored, capacity is {capacity}")
     return stored
-
-
-def git_state() -> dict[str, Any]:
-    def git(*args: str) -> str:
-        return subprocess.run(
-            ["git", *args], capture_output=True, text=True, check=False
-        ).stdout.strip()
-
-    # bench/results is excluded so a run's own output doesn't mark the tree dirty.
-    status = git("status", "--porcelain", "--", ".", ":(exclude)bench/results")
-    return {"commit": git("rev-parse", "HEAD"), "dirty": bool(status)}
 
 
 async def run(args: argparse.Namespace) -> Path:
@@ -307,10 +199,7 @@ async def run(args: argparse.Namespace) -> Path:
 def compress_raw(out: Path) -> None:
     """Keep raw files complete but gzipped; drop the upstream log if empty."""
     for name in ("raw.jsonl", "gateway.log"):
-        path = out / name
-        with path.open("rb") as src, gzip.open(path.with_name(name + ".gz"), "wb", 9) as dst:
-            shutil.copyfileobj(src, dst)
-        path.unlink()
+        gzip_file(out / name)
     upstream = out / "upstream.log"
     if upstream.stat().st_size == 0:
         upstream.unlink()
