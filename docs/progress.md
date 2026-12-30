@@ -35,11 +35,12 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - [x] `kura tune` (first QQP run: **no threshold meets the target**; see Notes)
 - [x] Decided what follows from the QQP result: v1 ships without a semantic threshold (December 23, 2026; see decisions.md)
 - [x] Hand-checked sample (100 pairs, labeled blind by Jude on December 23, 2026; `docs/hand_check_labels.jsonl`, report in `docs/hand_check_report.json`). Result in Notes.
-- [ ] Workload generator
+- [x] Workload generator (`src/kura/workload.py`; repetition of each stream in [workload_stats.json](workload_stats.json))
 
 ## Week 4
 
-- [ ] Latency and load benchmarks
+- [ ] Latency and load benchmarks, including replaying the workload streams (no cache against exact cache)
+- [ ] Dockerfile and the gateway service in `compose.yaml`
 - [ ] Draft write-up
 
 ## January (v1.5)
@@ -53,7 +54,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 ## Notes
 
 - **v1 decision (December 23, 2026):** v1 ships the exact cache and coalescing. The semantic cache and `kura tune` ship as tooling, with semantic mode off by default (`KURA_CACHE_MODE=exact`), because no threshold was verified. The write-up answers design questions 1 and 4 with "no" and explains why. Ways to change that are later-stage proposals.
-- **State:** 386 tests pass (`make check`) on `main`. Every step is one commit. Tests need `make redis` first.
+- **State:** 401 tests pass (`make check`) on branch `workload-generator`, not yet merged or pushed. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
@@ -61,6 +62,8 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - **QQP tune result (`bench/results/tune-20261222T054047Z`): target not met.** No threshold from 0.500 to 1.000 meets it on the tuning half. The lowest upper bound anywhere is 7.8% (0.987: 284 false hits in 4,086). The false-hit rate stays at 6-9% even at 0.995 and above. The near-miss rule would need 0.999, where held-out has 23 false hits in 168 (upper bound 19.8%). No `kura.env` was written, so the semantic cache has no shipped threshold.
 - **Why it bottoms out:** of the 31 tuning pairs labeled non-duplicate that score at least 0.999, several differ only in spacing before a question mark or in capitalization. Others are context-dependent questions (ones that refer to a program or picture the text doesn't include), which really can't share an answer. So part of the floor is QQP label noise and part is real. The hand-checked sample is what measures this.
 - **Hand-checked sample result:** At 0.98 and above, Jude judged 17 of the 30 pairs QQP calls "not duplicate" acceptable (9 of 15 at 0.99-1.00, 8 of 15 at 0.98-0.99), and all 20 QQP duplicates acceptable. So QQP overstates false hits near the top. At 0.99 and above the corrected point estimate is about 2.8% instead of 6.9%. But with only 10 duplicates checked per band, the interval on QQP's duplicate labels runs up to 31%, so the sample can't verify any threshold. Showing a 1% error rate on those labels would take 368 checked pairs with no errors. Lower down, QQP's "duplicate" is a poor stand-in for "acceptable": only 3 of 15 duplicates below 0.95 were judged acceptable.
+- **Workload ceilings (not cache results):** requests repeating an earlier prompt exactly / repeating its intent in either wording: low 36.6% / 48.1%, medium 57.4% / 65.2%, high 81.1% / 84.6%. The gap (11.6, 7.8 and 3.6 points) is the most a perfect semantic cache could add. It depends on the assumed Zipf exponents and 30% paraphrase share.
+- **QQP text in git history:** the docs quoted a few QQP questions until December 30, 2026, and the repo is public. They are gone from the files but still in the history. Whether that matters depends on the license.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.
 - **Models:** the first test run downloads both embedding models (about 150 MB).
