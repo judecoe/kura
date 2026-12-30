@@ -7,7 +7,7 @@ import pytest
 from redis.asyncio import Redis
 
 from kura.cache.base import MISS, CacheEntry, CacheError
-from kura.cache.redis_exact import RedisCache
+from kura.cache.redis_exact import MAX_CONNECTIONS, RedisCache
 from kura.schemas import ChatCompletionResponse
 from tests.helpers import entry, key, redis_cache
 
@@ -113,6 +113,52 @@ async def test_cancelled_get_never_leaks_its_reply_to_the_next_one(
     lookup = await cache.get(other)
     assert lookup.entry is not None
     assert lookup.entry.response.choices[0].message.content == "semaphore answer"
+
+
+async def connections_opened(raw: Redis) -> int:
+    return int((await raw.info("stats"))["total_connections_received"])
+
+
+async def test_timed_out_lookups_keep_their_connections(cache: RedisCache, raw: Redis) -> None:
+    """Dropping a connection on every timeout meant opening another one, which slowed
+    the event loop and caused more timeouts."""
+    before = await connections_opened(raw)
+    for _ in range(5):
+        await raw.client_pause(60)
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.01):
+                await asyncio.gather(*(cache.get(key()) for _ in range(MAX_CONNECTIONS)))
+        await asyncio.sleep(0.1)
+        assert await cache.get(key()) == MISS
+    # Room for the container health check, which connects every second.
+    assert await connections_opened(raw) - before <= MAX_CONNECTIONS + 10
+
+
+async def test_a_stuck_redis_cannot_pile_up_commands(
+    cache: RedisCache, raw: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("kura.cache.redis_exact.MAX_COMMANDS", 5)
+    await raw.client_pause(100)
+    lookups = [asyncio.create_task(cache.get(key())) for _ in range(5)]
+    await asyncio.sleep(0.01)
+    for lookup in lookups:
+        lookup.cancel()  # the callers give up, but the commands are still running
+    await asyncio.gather(*lookups, return_exceptions=True)
+    with pytest.raises(CacheError, match="busy"):
+        await cache.get(key())
+    await asyncio.sleep(0.4)  # Redis ends a pause up to 100 ms late
+    assert await cache.get(key()) == MISS  # recovers once Redis answers
+
+
+async def test_close_does_not_wait_for_a_stuck_command(redis_url: str, raw: Redis) -> None:
+    cache = redis_cache(redis_url)
+    await raw.client_pause(500)
+    with pytest.raises(TimeoutError):
+        async with asyncio.timeout(0.01):
+            await cache.get(key())
+    async with asyncio.timeout(0.2):
+        await cache.aclose()
+    await raw.ping()  # wait out the pause, so the next test starts clean
 
 
 async def test_more_callers_than_connections_wait_their_turn(cache: RedisCache) -> None:

@@ -8,10 +8,11 @@ cost extra round trips.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from redis.asyncio import BlockingConnectionPool, Redis
@@ -24,11 +25,22 @@ from kura.keys import CacheKey
 from kura.schemas import ChatCompletionResponse
 
 KEY_PREFIX = "kura:exact:"
-MAX_CONNECTIONS = 64
+MAX_CONNECTIONS = 16
+# Commands waiting or running, including ones whose caller has given up.
+MAX_COMMANDS = 256
+# How long a connection may take to connect or reply before it is dropped. Much longer
+# than the pipeline's limit on a lookup, which ends the lookup but not the command.
+CONNECTION_TIMEOUT_S = 1.0
 
 
 class RedisCache:
-    """Exact-match cache keyed by CacheKey.exact_digest(), shared across restarts."""
+    """Exact-match cache keyed by CacheKey.exact_digest(), shared across restarts.
+
+    A caller that gives up (the pipeline's time limit) doesn't stop its command. The
+    command finishes in the background and hands its connection back clean. Stopping it
+    halfway would mean dropping the connection, since its reply is still on the way,
+    and under load reopening those caused more timeouts than it cured.
+    """
 
     def __init__(
         self,
@@ -40,6 +52,7 @@ class RedisCache:
         self._client = client
         self._prefix = key_prefix
         self._clock = clock
+        self._commands: set[asyncio.Task[Any]] = set()
 
     @classmethod
     def from_url(
@@ -51,14 +64,15 @@ class RedisCache:
         clock: Callable[[], float] = time.time,
     ) -> RedisCache:
         """Build a cache with its own connection pool. Does not connect, so the
-        gateway starts even if Redis is down. Raises ValueError on a bad URL."""
+        gateway starts even if Redis is down. `timeout_s` limits the wait for a
+        free connection. Raises ValueError on a bad URL."""
         pool = BlockingConnectionPool.from_url(
             url,
             # At the limit, wait for a free connection instead of failing.
             max_connections=MAX_CONNECTIONS,
             timeout=timeout_s,
-            socket_timeout=timeout_s,
-            socket_connect_timeout=timeout_s,
+            socket_timeout=CONNECTION_TIMEOUT_S,
+            socket_connect_timeout=CONNECTION_TIMEOUT_S,
             # A retry would spend the caller's time limit on a server that just
             # failed. Falling through to the backend is the policy instead.
             retry=Retry(NoBackoff(), 0),
@@ -71,7 +85,7 @@ class RedisCache:
 
     async def get(self, key: CacheKey) -> Lookup:
         try:
-            raw = await self._client.get(self._key(key))
+            raw = await self._run(lambda: self._client.get(self._key(key)))
         except (RedisError, OSError) as exc:
             raise CacheError(f"redis get failed: {exc!r}") from exc
         if raw is None:
@@ -87,20 +101,45 @@ class RedisCache:
         if ttl_ms <= 0:
             return
         try:
-            await self._client.set(self._key(key), _encode(entry), px=ttl_ms)
+            await self._run(lambda: self._client.set(self._key(key), _encode(entry), px=ttl_ms))
         except (RedisError, OSError) as exc:
             raise CacheError(f"redis put failed: {exc!r}") from exc
 
     async def invalidate(self, key: CacheKey) -> bool:
         try:
-            removed = await self._client.delete(self._key(key))
+            removed = await self._run(lambda: self._client.delete(self._key(key)))
         except (RedisError, OSError) as exc:
             raise CacheError(f"redis invalidate failed: {exc!r}") from exc
         return bool(removed)
 
     async def aclose(self) -> None:
-        """Close every pooled connection."""
+        """Stop commands still running and close every pooled connection."""
+        commands = list(self._commands)
+        for command in commands:
+            command.cancel()
+        await asyncio.gather(*commands, return_exceptions=True)
         await self._client.aclose()
+
+    async def _run[T](self, command: Callable[[], Awaitable[T]]) -> T:
+        """Run `command`, but leave it running if the caller is cancelled. Raises
+        CacheError at once if too many are running already."""
+        if len(self._commands) >= MAX_COMMANDS:
+            raise CacheError(f"redis busy: {len(self._commands)} commands waiting or running")
+
+        async def run() -> T:
+            return await command()
+
+        task = asyncio.create_task(run())
+        self._commands.add(task)
+        task.add_done_callback(self._finished)
+        return await asyncio.shield(task)
+
+    def _finished(self, task: asyncio.Task[Any]) -> None:
+        self._commands.discard(task)
+        if not task.cancelled():
+            # Mark any error as seen. If the caller gave up, the pipeline has already
+            # logged the timeout, and asyncio would log this one as never retrieved.
+            task.exception()
 
     def _key(self, key: CacheKey) -> str:
         return self._prefix + key.exact_digest()
