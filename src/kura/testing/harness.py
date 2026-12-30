@@ -81,10 +81,11 @@ async def run_level(
     for item in enumerate(bodies):
         queue.put_nowait(item)
     results = [(0.0, 0, httpx.Headers())] * len(bodies)
-    limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
-    async with httpx.AsyncClient(limits=limits, timeout=30.0) as client:
 
-        async def worker() -> None:
+    async def worker() -> None:
+        # One client each. A shared client's pool scans all its connections on every
+        # request: with 64 it managed about 105 requests/s, against 911 this way.
+        async with httpx.AsyncClient(timeout=30.0) as client:
             while True:
                 try:
                     i, body = queue.get_nowait()
@@ -98,9 +99,9 @@ async def run_level(
                     status, headers = 0, httpx.Headers()
                 results[i] = ((time.perf_counter() - start) * 1000, status, headers)
 
-        start = time.perf_counter()
-        await asyncio.gather(*(worker() for _ in range(concurrency)))
-        wall = time.perf_counter() - start
+    start = time.perf_counter()
+    await asyncio.gather(*(worker() for _ in range(concurrency)))
+    wall = time.perf_counter() - start
     return results, wall
 
 
