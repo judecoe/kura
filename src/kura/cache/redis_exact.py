@@ -25,7 +25,7 @@ from kura.keys import CacheKey
 from kura.schemas import ChatCompletionResponse
 
 KEY_PREFIX = "kura:exact:"
-MAX_CONNECTIONS = 16
+MAX_CONNECTIONS = 64
 # Commands waiting or running, including ones whose caller has given up.
 MAX_COMMANDS = 256
 # How long a connection may take to connect or reply before it is dropped. Much longer
