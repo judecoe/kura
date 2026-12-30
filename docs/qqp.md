@@ -36,8 +36,8 @@ Produced by `uv run python scripts/inspect_qqp.py`. Raw numbers: [qqp_stats.json
 2. **The duplicate rate is not a traffic rate.** 36.9% duplicates is a property of how Quora sampled pairs. The pairwise false-hit rate depends on this mix, so it is the tuning target and is reported as such. In-gateway false hits are measured separately on generated workloads (push-back #5 in the week 1 plan).
 3. **Many negatives are easy.** In the fixed-seed sample, most non-duplicates are unrelated questions that no reasonable threshold would match. Only hard negatives near the threshold affect the false-hit rate, so the effective sample size near the shipped threshold is much smaller than 404k. Report the interval, not just the point estimate.
 4. **The labels are a loose proxy for an acceptable answer.** Two pairs from the duplicate sample:
-   - Pair 47881: the second question adds a follow-up ("If I can't, how can I put in my contact number?"), so an answer to the first doesn't fully answer it.
-   - Pair 147660: "TOEFL" vs "TOEFL or IELTS".
+   - Pair 47881: the second question adds a follow-up, so an answer to the first doesn't fully answer it.
+   - Pair 147660: one question names one exam, the other names that exam or a second one.
 
    This is exactly what the hand-checked sample measures. It should oversample pairs near the candidate threshold.
 5. **QQP does contain the near-miss categories.** Number-mismatch and negation-mismatch pairs are mostly labeled non-duplicate (77% and 82%). This is good: tuning on QQP penalizes those false hits. The heuristics are crude (they catch "no" in "no idea"), so these numbers are only indicative.

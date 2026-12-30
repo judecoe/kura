@@ -378,3 +378,21 @@ One entry per decision: what was decided, what else was considered, and why. New
   - A second-stage model to confirm matches.
   - A different embedding model. bge-small already missed the overhead budget.
 - **Still in v1:** the workload generator and the benchmarks, which measure the exact cache against no cache, and the semantic cache's overhead as resource use.
+
+## 2026-12-30: How workloads are generated
+
+- **Decision:**
+  - A stream draws from a catalog of 10,000 intents. Each intent is one QQP duplicate pair: a usual wording and one paraphrase.
+  - Each connected component of QQP prompts gives at most one intent.
+  - Popularity is Zipf with exponent 0.6 (low), 0.9 (medium) or 1.2 (high). All levels share the catalog and seed, so only the skew differs.
+  - 30% of requests use the paraphrase. Each stream has 10,000 requests.
+  - The streams contain question text, so they stay in `data/`. The repo gets aggregate numbers and a sha256 of each stream.
+- **Alternatives:**
+  - Several paraphrases per intent, by following chains of duplicates. A duplicate of a duplicate isn't labeled as a duplicate, so the ground truth would be a guess. 81% of the usable components offer only one paraphrase anyway.
+  - Setting the repeat share directly. Simpler to read, but the design asks for skewed popularity, and skew also decides what LRU eviction keeps.
+  - Synthetic prompts. They have no labeled paraphrases.
+- **Why:** Every repeat has a known label, and each stream's ceilings are known before a cache sees it: the exact-repeat share bounds exact matching, and the intent-repeat share bounds a perfect semantic cache.
+- **Limits, for the write-up:**
+  - The exponents and the 30% are assumptions, not measured traffic. They were set before any cache ran on the streams.
+  - "Low" still repeats 36.6% of prompts exactly, so these streams don't cover traffic that rarely repeats.
+  - Unlinked intents can still mean the same thing, because QQP labels only the pairs it contains.
