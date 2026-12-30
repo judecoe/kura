@@ -396,3 +396,20 @@ One entry per decision: what was decided, what else was considered, and why. New
   - The exponents and the 30% are assumptions, not measured traffic. They were set before any cache ran on the streams.
   - "Low" still repeats 36.6% of prompts exactly, so these streams don't cover traffic that rarely repeats.
   - Unlinked intents can still mean the same thing, because QQP labels only the pairs it contains.
+
+## 2026-12-30: How the replay benchmark works
+
+- **Decision:**
+  - Each stream is sent straight to the fake backend, through the gateway without a cache, and through the gateway with the Redis exact cache.
+  - Every arm starts new processes and has its own namespace, so it starts cold.
+  - The run fails if the cache serves more requests than the stream repeats.
+  - Raw results name QQP pair IDs, never question text.
+- **Alternatives:** Flushing Redis between arms, which would delete whatever else is in it. A semantic arm, which would need a threshold, and v1 has none.
+- **Why:** A leftover entry would look like a better hit rate. The stream's repeat share is known in advance, so impossible results can be caught.
+
+## 2026-12-30: One HTTP client per load generator worker
+
+- **Decision:** Each benchmark worker has its own httpx client. The shared benchmark code moved to `src/kura/testing/harness.py`, so it can be tested.
+- **Alternative:** One shared client, as before.
+- **Why:** httpx's pool scans every connection on every request. With 64 connections the shared client managed 105 requests/s against 911, so the benchmark was measuring itself.
+- **Effect on the budget setup (16 concurrent, Mac):** none visible. p95 overhead was 13.8 and 11.8 ms with the shared client, and 14.0 and 14.1 ms with one each.
