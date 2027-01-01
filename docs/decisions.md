@@ -460,3 +460,17 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **What happened:** The test for more than 128 backend calls opened 200 connections to the gateway in the same instant. macOS refuses connections once 128 wait to be accepted, so the test's own client failed in about half the runs. A server with no Kura code does the same.
 - **Fix:** The 200 requests arrive over 60 ms, and a slower backend keeps them in progress together. The test now requires exactly 128 backend connections, which proves the limit was reached. Before, it only checked that there weren't more.
 - **Limit, for the write-up:** A burst of more than 128 new connections in one instant can be refused by macOS before it reaches the gateway.
+
+## 2027-01-01: Overhead in Docker Compose, and pooling runs
+
+- **Decision:**
+  - `bench/overhead.py --compose` starts the shipped stack as its own Compose project and reads overhead from the gateway's log. The client stays outside the containers.
+  - One extra Compose file publishes the fake model's port, for the direct comparison.
+  - `bench/pool.py` computes the p95 over all requests of several runs. It refuses runs whose metadata differs, except in fields listed as irrelevant.
+- **Alternatives:**
+  - The client in a container. It would compete with the gateway for Docker's CPU share.
+  - Publishing the fake model's port in `compose.yaml`. Users don't need it.
+  - Averaging each run's p95. An average of percentiles isn't a percentile of anything.
+  - Listing the fields that must match. A field added later would then be ignored silently.
+- **Check:** Pooling the December 20 runs gives the published 38.5 ms (bge-small) and 28.8 ms (MiniLM).
+- **Limit:** With Compose on macOS or Windows, client requests cross into Docker's VM. That affects the client-side cross-check, not `overhead_ms`, which the gateway times itself.

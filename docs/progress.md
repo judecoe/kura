@@ -28,7 +28,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - [x] Request coalescing
 - [x] Bounded index with LRU eviction and TTL
 - [x] Fail-open behavior with fault-injection tests (Redis, embedder and FAISS broken through the full gateway)
-- [ ] Rerun the overhead budget with a full index **on the Windows PC**, where it is judged: three runs of `uv run python bench/overhead.py --semantic --redis-url redis://127.0.0.1:6379/0 --levels 16 --fill-index`, pooled
+- [ ] Rerun the overhead budget with a full index **on the Windows PC**, where it is judged: three runs of `uv run python bench/overhead.py --semantic --redis-url redis://127.0.0.1:6379/0 --levels 16 --fill-index`, pooled with `uv run python bench/pool.py <the three directories>`. Commit the results only after the last run, because runs from different commits can't be pooled
 
 ## Week 3
 
@@ -43,7 +43,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - [x] Fix failed requests at 64 concurrent (see Notes)
 - [ ] Final latency and load benchmarks (the budget runs on the PC, with the connection fixes in)
 - [x] Dockerfile and the gateway service in `compose.yaml` (checked by `make smoke`)
-- [ ] Overhead run against the full Docker Compose stack, to report next to the budget
+- [ ] Overhead run against the full Docker Compose stack **on the PC**, to report next to the budget: three runs of `uv run python bench/overhead.py --semantic --compose --levels 16 --fill-index`, pooled the same way. The tooling is done
 - [ ] Write-up: first draft in [writeup.md](writeup.md). Jude to review; PC overhead, Compose overhead and Gemini costs still to fill in
 
 ## January (v1.5)
@@ -57,7 +57,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 ## Notes
 
 - **v1 decision (December 23, 2026):** v1 ships the exact cache and coalescing. The semantic cache and `kura tune` ship as tooling, with semantic mode off by default (`KURA_CACHE_MODE=exact`), because no threshold was verified. The write-up answers design questions 1 and 4 with "no" and explains why. Ways to change that are later-stage proposals.
-- **State:** 420 tests pass (`make check`) on `main`, and `make smoke` passes on the Mac (not yet run on the PC). Next up: Jude's review of the write-up draft, and the overhead runs. Every step is one commit. Tests need `make redis` first.
+- **State:** 437 tests pass (`make check`) on the `write-up` branch, and `make smoke` passes on the Mac (not yet run on the PC). Next up: Jude's review of the write-up draft, and the overhead runs. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1 for the December 13 runs, 27.3.1 by December 30). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
@@ -73,6 +73,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
   - on low and medium, the exact cache lowers throughput: 766 / 996 and 700 / 922 requests/s with / without it.
   - With a 200 ms backend (`replay-20270101T220041Z`), 64 concurrent stays under the limit on low: 4% of lookups timed out and the cache served 36.3% of 36.6%. On high (873 requests/s), 11% timed out and it served 76.2% of 81.1%. This replaces `replay-20261230T190225Z` (2% and 10%), which ran with 16 Redis connections instead of the final 64.
 - **`overhead_ms` misses connection costs:** time spent in the gateway's own HTTP client counts as backend time. At 16 concurrent the client-side cross-check shows no gap without the semantic cache, but at 64 it hid about 35 ms.
+- **Semantic mode can't keep up in Docker on the Mac.** Trial runs on January 1, 2027, not kept: one embedding takes about 25 ms in the container against 4 ms natively, so with 32 requests at once 96% of semantic lookups passed their 100 ms limit and the index couldn't be filled. Requests still succeeded. Only onnxruntime's `MatMul` is slow there (24 ms against 3.6 ms); plain Python and numpy run at full speed. Cause unknown, and the onnxruntime settings tried didn't help. The PC is x86, so this says nothing about it. The shipped default (exact cache only) is fine: p95 overhead 5.7 ms in one trial at 16 concurrent.
 - **QQP text in git history:** the docs quoted a few QQP questions until December 30, 2026, and the repo is public. They are gone from the files but still in the history. Whether that matters depends on the license.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.
 - **Negation is the hard case.** "Should I use a mutex here?" and "Should I not use a mutex here?" score 0.99 with MiniLM, above a real paraphrase at 0.83. The correctness target may leave few semantic hits.

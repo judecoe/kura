@@ -23,6 +23,8 @@ Tooling: uv (deps, Python 3.13), ruff (lint + format), mypy --strict, pytest.
 - Baseline overhead benchmark: `uv run python bench/overhead.py` (raw results go to `bench/results/`)
 - Overhead with the semantic cache (the budget's setup): `uv run python bench/overhead.py --semantic --redis-url redis://127.0.0.1:6379/0`
 - The same with a full index (add `--levels 16` for the budget's level only): add `--fill-index`
+- The same with the stack in Docker Compose: replace `--redis-url ...` with `--compose`
+- Pool overhead runs into one p95 (same machine, commit and settings only): `uv run python bench/pool.py <run directories>`
 - Index cost at capacity (removal, eviction): `uv run python bench/index.py`
 - Generate the workload streams: `uv run python scripts/make_workload.py` (needs the QQP zip; writes to `data/workloads/`)
 - Replay the workload streams with and without the exact cache: `uv run python bench/replay.py` (needs Redis and the QQP zip)
