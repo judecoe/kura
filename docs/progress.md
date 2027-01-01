@@ -10,6 +10,8 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - [ ] Should prompts that differ only in case, accents or spacing be allowed to hit? The model scores them 1.0, so no threshold can separate them. **No longer urgent:** v1 ships no semantic threshold, so nothing hits semantically. Revisit if the semantic cache comes back.
 - [ ] Confirm QQP license. **Unresolved**: Quora's page refuses automated fetches. Jude to check in a browser before publishing any question text.
 
+- [ ] Turn off onnxruntime's telemetry outside Docker too? Its official builds report usage to Microsoft by default. The Docker image turns it off; running natively on the Mac or PC does not.
+
 ## Week 1
 
 - [x] Repo layout and tooling; fill in Commands in CLAUDE.md
@@ -42,7 +44,8 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - [x] Workload replay benchmark (`bench/replay.py`; first Mac results in Notes)
 - [x] Fix failed requests at 64 concurrent (see Notes)
 - [ ] Final latency and load benchmarks (the budget runs on the PC, with the connection fixes in)
-- [ ] Dockerfile and the gateway service in `compose.yaml`
+- [x] Dockerfile and the gateway service in `compose.yaml` (checked by `make smoke`)
+- [ ] Overhead run against the full Docker Compose stack, to report next to the budget
 - [ ] Draft write-up
 
 ## January (v1.5)
@@ -56,7 +59,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 ## Notes
 
 - **v1 decision (December 23, 2026):** v1 ships the exact cache and coalescing. The semantic cache and `kura tune` ship as tooling, with semantic mode off by default (`KURA_CACHE_MODE=exact`), because no threshold was verified. The write-up answers design questions 1 and 4 with "no" and explains why. Ways to change that are later-stage proposals.
-- **State:** 418 tests pass (`make check`) on `main`. Next up: the Dockerfile and the gateway service in `compose.yaml`. Every step is one commit. Tests need `make redis` first.
+- **State:** 418 tests pass (`make check`) on `docker-packaging`, and `make smoke` passes on the Mac (not yet run on the PC). Next up: the overhead runs, then the write-up. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1 for the December 13 runs, 27.3.1 by December 30). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.

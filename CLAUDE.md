@@ -16,6 +16,8 @@ Tooling: uv (deps, Python 3.13), ruff (lint + format), mypy --strict, pytest.
 - Test: `make test` (`uv run pytest`); one file: `uv run pytest tests/unit/test_boundary.py`
 - Lint: `make lint`; auto-fix and format: `make format`
 - Type check: `make typecheck` (`uv run mypy`)
+- Run the whole stack in Docker, with a fake model: `docker compose up --build`
+- Check the Docker stack end to end (run after changing the Dockerfile, `compose.yaml` or dependencies): `make smoke`
 - Run the gateway: `uv run uvicorn kura.api.app:create_app --factory` (see `src/kura/config.py` for `KURA_*` env vars)
 - Inspect QQP: `uv run python scripts/inspect_qqp.py`
 - Baseline overhead benchmark: `uv run python bench/overhead.py` (raw results go to `bench/results/`)
