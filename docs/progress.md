@@ -44,7 +44,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - [ ] Final latency and load benchmarks (the budget runs on the PC, with the connection fixes in)
 - [x] Dockerfile and the gateway service in `compose.yaml` (checked by `make smoke`)
 - [ ] Overhead run against the full Docker Compose stack, to report next to the budget
-- [ ] Draft write-up
+- [ ] Write-up: first draft in [writeup.md](writeup.md). Jude to review; PC overhead, Compose overhead and Gemini costs still to fill in
 
 ## January (v1.5)
 
@@ -57,7 +57,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 ## Notes
 
 - **v1 decision (December 23, 2026):** v1 ships the exact cache and coalescing. The semantic cache and `kura tune` ship as tooling, with semantic mode off by default (`KURA_CACHE_MODE=exact`), because no threshold was verified. The write-up answers design questions 1 and 4 with "no" and explains why. Ways to change that are later-stage proposals.
-- **State:** 420 tests pass (`make check`) on `main`, and `make smoke` passes on the Mac (not yet run on the PC). Next up: the overhead runs, then the write-up. Every step is one commit. Tests need `make redis` first.
+- **State:** 420 tests pass (`make check`) on `main`, and `make smoke` passes on the Mac (not yet run on the PC). Next up: Jude's review of the write-up draft, and the overhead runs. Every step is one commit. Tests need `make redis` first.
 - **Dev machines:** The Windows PC (Ryzen 5 5600X, 6 cores/12 threads, 16 GB) is where the budget is judged. Development also happens on a Mac (M1 Pro, macOS 14.6.1 for the December 13 runs, 27.3.1 by December 30). Results from the two aren't comparable. Benchmark metadata now records the CPU model.
 - **Schedule:** School starts January 11, 2027. Publishing v1 with its write-up comes before any v1.5 feature.
 - **Overhead budget: met, narrowly.** Pooled p95 is 28.8 ms at 16 concurrent with MiniLM, against 30 ms, and the index was nearly empty. It hasn't been rerun on the PC since coalescing and eviction were added.
