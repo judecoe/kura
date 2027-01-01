@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test check redis
+.PHONY: install lint format typecheck test check redis smoke
 
 install:
 	uv sync
@@ -22,3 +22,7 @@ test:
 	uv run pytest
 
 check: lint typecheck test
+
+# Builds the image and checks the whole Compose stack. Not part of check: it is slow.
+smoke:
+	uv run python scripts/smoke_compose.py

@@ -1,6 +1,70 @@
-# Redis for the exact-match cache. The gateway service joins this file in week 4.
-#   make redis   (or: docker compose up -d --wait redis)
+# The whole stack:            docker compose up --build
+# Redis alone, for the tests: make redis
+# Ports are published on loopback only: neither Redis nor the gateway has a password.
+
+x-kura: &kura
+  image: kura:local
+  build: .
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request as r; r.urlopen("http://127.0.0.1:8000/healthz", timeout=2)
+    interval: 10s
+    timeout: 3s
+    retries: 3
+    start_period: 60s # the first semantic start downloads the embedding model
+    start_interval: 1s
+
 services:
+  gateway:
+    <<: *kura
+    environment:
+      KURA_REDIS_URL: redis://redis:6379/0
+      # The default backend is fake. Set both of these to use a real model (README).
+      KURA_LOCAL_BASE_URL: ${KURA_LOCAL_BASE_URL:-http://fake-upstream:8000/v1}
+      KURA_MODELS: ${KURA_MODELS:-{"fake-model":"fake:fake-model@1"}}
+      # Passed through only if set; otherwise the defaults in src/kura/config.py apply.
+      KURA_BACKEND_TIMEOUT_S:
+      KURA_CACHE_MODE:
+      KURA_CACHE_TTL_S:
+      KURA_SEMANTIC_THRESHOLD:
+      KURA_SEMANTIC_CAPACITY:
+      KURA_EMBED_MODEL:
+      KURA_EMBED_WORKERS:
+      KURA_EMBED_THREADS:
+      KURA_LOG_LEVEL:
+    ports:
+      - "127.0.0.1:${KURA_PORT:-8000}:8000"
+    volumes:
+      - models:/home/kura/.cache/huggingface
+    extra_hosts:
+      - host.docker.internal:host-gateway # Linux needs this; Docker Desktop has it
+    depends_on:
+      fake-upstream:
+        condition: service_healthy
+      # Started, not healthy: the gateway has to work without Redis.
+      redis:
+        condition: service_started
+    # Requests in progress may wait for the backend's 60 s limit.
+    stop_grace_period: 65s
+
+  # Stands in for a model server. Its answers only repeat the prompt.
+  fake-upstream:
+    <<: *kura
+    command:
+      - uvicorn
+      - kura.testing.fake_upstream:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --no-access-log
+    environment:
+      KURA_FAKE_UPSTREAM_DELAY_S: ${KURA_FAKE_UPSTREAM_DELAY_S:-0.05}
+
   redis:
     image: redis:8.12.2-alpine
     # A cache, not a store: bounded memory, least recently used entries evicted
@@ -16,9 +80,12 @@ services:
       - --appendonly
       - "no"
     ports:
-      - "127.0.0.1:6379:6379" # loopback only: this Redis has no password
+      - "127.0.0.1:${KURA_REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 1s
       timeout: 1s
       retries: 30
+
+volumes:
+  models:

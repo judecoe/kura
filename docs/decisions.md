@@ -430,3 +430,33 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Result:** No failures at 64, and about 360 ports held after a run instead of 14,450. The budget setup at 16 (Mac, three alternating pairs) has a pooled p95 of 13.6 ms, against 17.3 ms before.
 - **Tradeoff:** At 64 with a 50 ms backend, the medium and high streams are served less from the cache than before the fix (30% against 54%, 61% against 76%). Likely reason: slow backend connections used to hold the gateway back, and now it reaches its CPU limit, where lookups time out.
 - **Tests:** They count connections, because running out of ports takes about 10,000 requests. The old code opened 1,848 Redis connections for 1,500 requests.
+
+## 2026-12-31: Docker packaging
+
+- **Decision:**
+  - `docker compose up` runs the gateway, Redis and a fake model server. A real model is two environment variables away.
+  - The fake model runs in its own container, from the same image as the gateway.
+  - The gateway runs as a non-root user, with one uvicorn process.
+  - It starts without waiting for Redis to be healthy.
+  - The embedding model isn't in the image. Semantic mode downloads it on first use into a volume.
+  - `make smoke` checks the whole stack and stays out of `make check`.
+- **Alternatives:**
+  - Ollama in the stack. Its image alone is about 3.5 GB compressed, plus a model.
+  - `KURA_BACKEND=fake` inside the gateway. That backend keeps every request it has seen, which suits tests but grows without bound in a service. It also skips the real HTTP client.
+  - Several uvicorn workers. Each would have its own coalescing and semantic index, so identical requests could reach the backend more than once.
+  - Baking the model into the image: 88 MB for a mode that is off by default.
+- **Why:** A fresh clone should answer a request with one command, and waiting for Redis would contradict failing open.
+- **Tradeoffs:** The default answers are fake, which the README says. The first semantic start needs internet access.
+
+## 2026-12-31: Turn off onnxruntime telemetry
+
+- **Decision:** Set `ORT_DISABLE_TELEMETRY=1` in the Dockerfile, and in `src/kura/embedding.py` before onnxruntime is imported. A value that is already set wins.
+- **Alternative:** `onnxruntime.disable_telemetry_events()`. It can only be called after the import, when a first event may already have been sent.
+- **Why:** onnxruntime's official builds send usage events to Microsoft by default (see `Privacy.md` in the package). The gateway loads onnxruntime at startup even when semantic mode is off. A gateway that handles other people's prompts shouldn't report anywhere without being asked.
+- **Tests:** With reporting on, the import creates a device ID file and an event database in the home folder. One test checks that importing Kura creates neither. Another checks that only `embedding.py` imports onnxruntime.
+
+## 2026-12-31: Flaky connection limit test
+
+- **What happened:** The test for more than 128 backend calls opened 200 connections to the gateway in the same instant. macOS refuses connections once 128 wait to be accepted, so the test's own client failed in about half the runs. A server with no Kura code does the same.
+- **Fix:** The 200 requests arrive over 60 ms, and a slower backend keeps them in progress together. The test now requires exactly 128 backend connections, which proves the limit was reached. Before, it only checked that there weren't more.
+- **Limit, for the write-up:** A burst of more than 128 new connections in one instant can be refused by macOS before it reaches the gateway.
