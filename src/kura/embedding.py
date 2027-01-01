@@ -7,16 +7,21 @@ to the model score 1.0, and no similarity threshold can tell them apart.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 import numpy as np
 import numpy.typing as npt
-import onnxruntime
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
 from kura.threads import BoundedPool
+
+# onnxruntime reports usage to Microsoft by default, starting when it is imported, so
+# this has to come first. Nothing else in Kura may import onnxruntime.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+import onnxruntime
 
 type Vector = npt.NDArray[np.float32]
 type ModelName = Literal["bge-small-en-v1.5", "all-MiniLM-L6-v2"]

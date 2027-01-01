@@ -448,11 +448,12 @@ One entry per decision: what was decided, what else was considered, and why. New
 - **Why:** A fresh clone should answer a request with one command, and waiting for Redis would contradict failing open.
 - **Tradeoffs:** The default answers are fake, which the README says. The first semantic start needs internet access.
 
-## 2026-12-31: Turn off onnxruntime telemetry in the image
+## 2026-12-31: Turn off onnxruntime telemetry
 
-- **Decision:** Set `ORT_DISABLE_TELEMETRY=1` in the Dockerfile.
+- **Decision:** Set `ORT_DISABLE_TELEMETRY=1` in the Dockerfile, and in `src/kura/embedding.py` before onnxruntime is imported. A value that is already set wins.
+- **Alternative:** `onnxruntime.disable_telemetry_events()`. It can only be called after the import, when a first event may already have been sent.
 - **Why:** onnxruntime's official builds send usage events to Microsoft by default (see `Privacy.md` in the package). The gateway loads onnxruntime at startup even when semantic mode is off. A gateway that handles other people's prompts shouldn't report anywhere without being asked.
-- **Open for Jude:** native runs still have it on.
+- **Tests:** With reporting on, the import creates a device ID file and an event database in the home folder. One test checks that importing Kura creates neither. Another checks that only `embedding.py` imports onnxruntime.
 
 ## 2026-12-31: Flaky connection limit test
 
