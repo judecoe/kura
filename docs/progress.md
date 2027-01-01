@@ -71,7 +71,7 @@ The week 1 decisions were closed on December 20, 2026; see [decisions.md](decisi
 - **Limit found: one gateway process handles about 1,000 requests/s on the Mac.** 64 concurrent with a 50 ms backend asks for more, so work queues and 40-55% of Redis lookups pass their 10 ms limit. Requests still succeed, but:
   - the cache serves less than it could: 21% of 36.6% (low), 30% of 57.4% (medium), 61% of 81.1% (high);
   - on low and medium, the exact cache lowers throughput: 766 / 996 and 700 / 922 requests/s with / without it.
-  - With a 200 ms backend (`replay-20261230T190225Z`), 64 concurrent stays under the limit on low: 2% of lookups timed out and the cache served 36.4% of 36.6%. On high (932 requests/s), 10% timed out.
+  - With a 200 ms backend (`replay-20270101T220041Z`), 64 concurrent stays under the limit on low: 4% of lookups timed out and the cache served 36.3% of 36.6%. On high (873 requests/s), 11% timed out and it served 76.2% of 81.1%. This replaces `replay-20261230T190225Z` (2% and 10%), which ran with 16 Redis connections instead of the final 64.
 - **`overhead_ms` misses connection costs:** time spent in the gateway's own HTTP client counts as backend time. At 16 concurrent the client-side cross-check shows no gap without the semantic cache, but at 64 it hid about 35 ms.
 - **QQP text in git history:** the docs quoted a few QQP questions until December 30, 2026, and the repo is public. They are gone from the files but still in the history. Whether that matters depends on the license.
 - **MiniLM was trained on QQP.** False-hit rates measured on QQP may look too good. This has to be in the write-up's limitations.

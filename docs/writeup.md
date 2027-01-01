@@ -111,7 +111,7 @@ One gateway process handles about 1,000 requests/s on this machine. With a 50 ms
 | Medium | 30% | 922 | 700 | 55% |
 | High | 61% | 1,073 | 1,103 | 41% |
 
-No request failed, but on low and medium repetition the cache **lowered** throughput. The likely cause, which I haven't proven, is that work queues up in the busy process and lookups run out of time. With a 200 ms model the load stays lower. On the low stream, 2% of lookups then timed out and the cache served 36.4% of requests.
+No request failed, but on low and medium repetition the cache **lowered** throughput. The likely cause, which I haven't proven, is that work queues up in the busy process and lookups run out of time. With a 200 ms model the same 64 requests ask for less, and the cache helps again. On the low stream, 4% of lookups timed out, the cache served 36.3% of requests, and throughput rose from 306 to 463 requests/s. The high stream still loses some hits: 11% of lookups timed out, and the cache served 76% of requests out of a possible 81%.
 
 ## What broke along the way
 
@@ -148,7 +148,7 @@ The embedding alone can't separate these near-misses, so a better threshold won'
 |---|---|---|
 | Threshold | `uv run kura tune --qqp data/qqp/QQP-clean.zip` | `tune-20261222T054047Z` |
 | Traffic replay | `uv run python bench/replay.py --concurrency 16 64` | `replay-20261230T192311Z` |
-| Replay with a 200 ms model | `uv run python bench/replay.py --delay-ms 200 --concurrency 64 --levels low high` | `replay-20261230T190225Z` |
+| Replay with a 200 ms model | `uv run python bench/replay.py --delay-ms 200 --concurrency 64 --levels low high` | `replay-20270101T220041Z` |
 | Overhead | `uv run python bench/overhead.py --semantic --redis-url redis://127.0.0.1:6379/0 --levels 16` | `overhead-20261221T0145*` and `T0146*` |
 | Eviction | `uv run python bench/index.py` | `index-20261221T185101Z` |
 
