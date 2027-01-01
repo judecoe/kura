@@ -29,10 +29,10 @@ CONCURRENCY = 64
 REQUESTS = 1500
 
 
-def upstream(ports: set[int]) -> FastAPI:
+def upstream(ports: set[int], delay_s: float = 0.02) -> FastAPI:
     """A backend that records which client port each request came from."""
     app = FastAPI()
-    backend = FakeBackend(delay_s=0.02)
+    backend = FakeBackend(delay_s=delay_s)
 
     @app.post("/v1/chat/completions")
     async def chat_completions(http_request: Request) -> JSONResponse:
@@ -68,15 +68,20 @@ async def test_64_concurrent_requests_all_succeed_and_reuse_connections(redis_ur
 
 async def test_requests_past_the_connection_limit_wait_instead_of_failing() -> None:
     ports: set[int] = set()
-    async with serve(upstream(ports)) as upstream_url:
+    async with serve(upstream(ports, delay_s=0.5)) as upstream_url:
         settings = Settings(backend="local", local_base_url=f"{upstream_url}/v1", cache_mode="none")
         async with (
             serve(create_app(settings)) as gateway_url,
             httpx.AsyncClient(limits=httpx.Limits(max_connections=None), timeout=30) as client,
         ):
             url = f"{gateway_url}/v1/chat/completions"
-            responses = await asyncio.gather(
-                *(client.post(url, json=chat_request(f"q{i}")) for i in range(200))
-            )
+
+            async def send(i: int) -> httpx.Response:
+                # macOS refuses connections once 128 wait to be accepted, so the 200
+                # arrive over 60 ms. The slow backend keeps them all in progress at once.
+                await asyncio.sleep(i // 50 * 0.02)
+                return await client.post(url, json=chat_request(f"q{i}"))
+
+            responses = await asyncio.gather(*(send(i) for i in range(200)))
     assert {r.status_code for r in responses} == {200}
-    assert len(ports) <= MAX_CONNECTIONS
+    assert len(ports) == MAX_CONNECTIONS  # the limit was reached, and held
