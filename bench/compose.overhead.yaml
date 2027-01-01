@@ -1,0 +1,6 @@
+# Used with compose.yaml by `bench/overhead.py --compose`. The direct arm has to reach
+# the fake model without going through the gateway, so its port is published too.
+services:
+  fake-upstream:
+    ports:
+      - "127.0.0.1:${KURA_UPSTREAM_PORT:?set by bench/overhead.py}:8000"
